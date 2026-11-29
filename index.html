@@ -166,6 +166,13 @@ input{font-family:"DM Mono",monospace;}
 .cambio-tag{font-size:12px;color:var(--orange);margin-top:6px;font-family:"DM Mono",monospace;}
 .cambio-list{max-height:46vh;overflow-y:auto;margin-top:10px;display:flex;flex-direction:column;gap:6px;}
 .cambio-sec{font-size:11.5px;color:var(--dim2);text-transform:uppercase;letter-spacing:.6px;margin-top:8px;}
+/* PARCHE_32_EXTRAS: diálogo de añadir ejercicio */
+.extra-cfg{margin-top:12px;display:flex;flex-direction:column;gap:8px;}
+.extra-fila{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);}
+.extra-fila>span:first-child{width:84px;flex-shrink:0;}
+.extra-num{display:inline-flex;align-items:center;gap:6px;}
+.extra-num b{min-width:24px;text-align:center;color:var(--text);font-size:16px;}
+.extra-num .target-btn{width:40px;padding:0;font-size:18px;}
 .cambio-opt{text-align:left;background:var(--bg-input);color:var(--text);border:1px solid var(--border2);border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;}
 .cambio-opt.sel{border-color:var(--orange);color:var(--orange);}
 .dialog input.cambio-buscar{height:46px;font-size:16px;text-align:left;padding:0 12px;font-family:"Inter",sans-serif;}
@@ -247,6 +254,10 @@ const metaDesdeV1 = (m) => {
 const CAMBIOS_KEY = 'gb2_cambios';   // ejercicio realizado en lugar del del plan
 const loadCambios = () => { try { return JSON.parse(localStorage.getItem(CAMBIOS_KEY)) || {}; } catch(e){ return {}; } };
 const saveCambios = (c) => localStorage.setItem(CAMBIOS_KEY, JSON.stringify(c));
+// PARCHE_32_EXTRAS: ejercicios añadidos fuera del plan {"fecha|sesión": [{id, name, sets, repsMin, repsMax, despues}]}
+const EXTRAS_KEY = 'gb2_extras';
+const loadExtras = () => { try { return JSON.parse(localStorage.getItem(EXTRAS_KEY)) || {}; } catch(e){ return {}; } };
+const saveExtras = (x) => localStorage.setItem(EXTRAS_KEY, JSON.stringify(x));
 // Envío a CoachAI: la dirección se guarda solo en este navegador (nada privado en el repositorio)
 const SYNC_KEY = 'gb2_sync';                // {url (Tailscale), urlLocal (wifi), auto, preferida, ultimo:{fecha, n, via, error}}
 const ENVIADAS_KEY = 'gb2_sync_enviadas';   // {"fecha|sesión": firma de lo enviado}
@@ -672,7 +683,7 @@ function MovilidadCard({items, history, sessionKey, logDate, soloMovilidad, onMa
   );
 }
 
-function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded, onToggle, target, onSetTarget, bwKg, onNoBW, cardId, logDate, onCambiar, inicioPlan}){
+function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded, onToggle, target, onSetTarget, bwKg, onNoBW, cardId, logDate, onCambiar, inicioPlan, onAnadir, onQuitar}){
   const today = logDate;   // fecha con la que se registra (por defecto hoy, editable)
   const lastRec = useMemo(()=>lastSessionFor(history, ex.name, today), [history, ex.name, today]);
   const prog = useMemo(()=>progression(ex, lastRec, dayCtx), [ex, lastRec, dayCtx]);
@@ -814,6 +825,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
           </div>
         )}
         {ex.planName && ex.planName !== ex.name && <div className="cambio-tag">⇄ En lugar de: {ex.planName}</div>}
+        {ex.extra && <div className="cambio-tag">＋ Fuera de plan</div>}
         {ex.nota && <div className="ex-last">{ex.nota}</div>}
         {lastSummary && <div className="ex-last">Última: {lastSummary}</div>}
         {pastRec && <div className="ex-done-count">✓ Entrenado el {pastRec.date}: {pastRec.sets.map(fmtSet).join(' · ')}</div>}
@@ -838,7 +850,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
                 setEditingTarget(true);
               }}>✎ {target && target.weight != null ? 'Editar objetivo' : 'Fijar peso objetivo'}</button>
               {target && target.weight != null && <button className="target-btn clear" onClick={clearTarget}>✕ Quitar</button>}
-              <button className="target-btn" onClick={()=>onCambiar(ex)}>⇄ Cambiar</button>
+              {!ex.extra && <button className="target-btn" onClick={()=>onCambiar(ex)}>⇄ Cambiar</button>}
               <button className="target-btn" style={{marginLeft:'auto'}} onClick={openTechnique}>🎬</button>
             </React.Fragment>
           )}
@@ -851,6 +863,12 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
               isTime={isTime} hasWeight={hasWeight} optionalWeight={optionalWeight}
               onChange={(f,v)=>change(i,f,v)} onCheck={()=>check(i)} onPC={()=>togglePC(i)} />
           ))}
+        </div>
+      )}
+      {expanded && onAnadir && (
+        <div className="target-row" style={{padding:'4px 14px 12px'}}>
+          <button className="target-btn" onClick={()=>onAnadir(ex)}>＋ Añadir ejercicio después</button>
+          {ex.extra && <button className="target-btn clear" style={{marginLeft:'auto'}} onClick={()=>onQuitar(ex)}>✕ Quitar</button>}
         </div>
       )}
     </div>
@@ -867,6 +885,8 @@ function App(){
   const [sessMeta, setSessMeta] = useState(loadSessMeta);
   const [cambios, setCambios] = useState(loadCambios);
   const [cambioDlg, setCambioDlg] = useState(null);   // {ex, buscar}
+  const [extras, setExtras] = useState(loadExtras);     // PARCHE_32_EXTRAS
+  const [extraDlg, setExtraDlg] = useState(null);       // {despues, tras, buscar, nombre, sets, repsMin, repsMax}
   const [sync, setSync] = useState(loadSync);
   const [syncDlg, setSyncDlg] = useState(null);       // {url, auto, msg, clase, probando}
   const [enviadas, setEnviadas] = useState(loadEnviadas);
@@ -994,6 +1014,7 @@ function App(){
         nh.push(rec);
       }
       if (ex.planName && ex.planName !== ex.name) rec.ejercicio_plan = ex.planName; else delete rec.ejercicio_plan;
+      if (ex.extra) rec.fuera_plan = true;   // PARCHE_32_EXTRAS
       rec.sets = rec.sets.filter(s => s.set_num !== setNum);
       const setData = { set_num: setNum, weight_kg: weight, reps };
       if (today === todayStr()) setData.ts = isoLocal(new Date());   // hora real (no en registros retroactivos)
@@ -1070,6 +1091,39 @@ function App(){
     return [...vistos.values()];
   }, [history]);
 
+  /* --- PARCHE_32_EXTRAS: añadir y quitar ejercicios fuera del plan --- */
+  const nombresPlan = useMemo(()=>{
+    const vistos = new Map();
+    (weeks || []).forEach(w => (w.days || []).forEach(d => (d.phases || []).forEach(ph => parsePhase(ph).forEach(b => {
+      if ((b.kind === 'exercise' || b.kind === 'core') && !vistos.has(canonName(b.name))) vistos.set(canonName(b.name), nombreCanon(b.name));
+    }))));
+    return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es'));
+  }, [weeks]);
+  const extrasKey = logDate + '|' + sessionKey;
+  const anadirExtra = () => {
+    const d = extraDlg, name = (d.nombre || '').trim();
+    if (!name) return;
+    if (blocks.some(b => (b.kind === 'exercise' || b.kind === 'core') && canonName(b.name) === canonName(name))){
+      showToast('«' + name + '» ya está en la sesión'); return;
+    }
+    const e = { id: Date.now().toString(36), name, sets: d.sets, repsMin: d.repsMin, repsMax: Math.max(d.repsMin, d.repsMax), despues: d.despues };
+    setExtras(x => { const nx = {...x, [extrasKey]: [...(x[extrasKey] || []), e]}; saveExtras(nx); return nx; });
+    setExtraDlg(null);
+    vibrate(40);
+  };
+  const quitarExtra = (ex) => {
+    const mismo = r => r.date === logDate && r.session_key === sessionKey && r.fuera_plan && normName(r.exercise_name) === normName(ex.name);
+    const n = history.filter(mismo).reduce((a, r) => a + (r.sets ? r.sets.length : 0), 0);
+    if (n && !confirm('¿Quitar «' + ex.name + '» y borrar ' + (n === 1 ? 'su serie' : 'sus ' + n + ' series') + ' de este día?')) return;
+    setExtras(x => {
+      const l = (x[extrasKey] || []).filter(e => e.id !== ex.extraId), nx = {...x};
+      if (l.length) nx[extrasKey] = l; else delete nx[extrasKey];
+      saveExtras(nx); return nx;
+    });
+    if (n) setHistory(h => { const nh = h.filter(r => !mismo(r)); saveHist(nh); return nh; });
+    vibrate(40);
+  };
+
   /* --- Bloques del día --- */
   const blocks = useMemo(()=>{
     if (!diaConEjercicios(effectiveDay) || !effectiveDay.phases) return [];
@@ -1080,8 +1134,15 @@ function App(){
         out.push({...b, planName: b.name, name: real || b.name});
       } else out.push(b);
     }));
+    // PARCHE_32_EXTRAS: ejercicios añadidos fuera del plan, justo después del elegido
+    (extras[logDate + '|' + sessionKey] || []).forEach(e => {
+      const b = { kind: 'exercise', name: e.name, planName: e.name, sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax,
+        rir: null, rest: null, restSec: 90, alternativas: [], raw: 'extra·' + e.id, extra: true, extraId: e.id };
+      const i = out.findIndex(x => x.raw === e.despues);
+      if (i < 0) out.push(b); else out.splice(i + 1, 0, b);
+    });
     return out;
-  }, [effectiveDay, cambios, logDate, sessionKey]);
+  }, [effectiveDay, cambios, logDate, sessionKey, extras]);
 
   const exBlocks = blocks.filter(b => b.kind==='exercise' || b.kind==='core');
   const nextExerciseName = (ex) => {
@@ -1511,6 +1572,8 @@ function App(){
                   cardId={id}
                   logDate={logDate}
                   onCambiar={(e)=>setCambioDlg({ ex: e, buscar: '' })}
+                  onAnadir={(e)=>setExtraDlg({ despues: e.raw, tras: e.name, buscar: '', nombre: '', sets: 3, repsMin: 8, repsMax: 12 })}
+                  onQuitar={quitarExtra}
                   expanded={expandedEx === id}
                   onToggle={()=>setExpandedEx(e => e===id ? null : id)} />
               );
@@ -1616,6 +1679,56 @@ function App(){
               </div>
               <div className="dlg-actions">
                 <button className="dlg-cancel" onClick={()=>setCambioDlg(null)}>Cancelar</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {extraDlg && (() => {   /* PARCHE_32_EXTRAS */
+        const d = extraDlg, q = normName(d.buscar || '');
+        const enSesion = new Set(blocks.filter(b => b.kind === 'exercise' || b.kind === 'core').map(b => canonName(b.name)));
+        const filtra = l => l.filter(n => !enSesion.has(canonName(n)) && (!q || normName(n).includes(q)));
+        const recientes = filtra(usados).slice(0, 15);
+        const delPlan = filtra(nombresPlan).filter(n => !recientes.some(r => canonName(r) === canonName(n))).slice(0, 25);
+        const libre = (d.buscar || '').trim();
+        const opt = n => <button key={n} className={'cambio-opt' + (normName(n) === normName(d.nombre) ? ' sel' : '')} onClick={()=>setExtraDlg({...d, nombre: n})}>{n}</button>;
+        const paso = (campo, delta, min, max) => {
+          const nd = {...d, [campo]: Math.min(max, Math.max(min, d[campo] + delta))};
+          if (nd.repsMax < nd.repsMin) { if (campo === 'repsMin') nd.repsMax = nd.repsMin; else nd.repsMin = nd.repsMax; }
+          setExtraDlg(nd);
+        };
+        const contador = (campo, min, max) => (
+          <span className="extra-num">
+            <button className="target-btn" aria-label="menos" onClick={()=>paso(campo, -1, min, max)}>−</button>
+            <b>{d[campo]}</b>
+            <button className="target-btn" aria-label="más" onClick={()=>paso(campo, 1, min, max)}>+</button>
+          </span>);
+        return (
+          <div className="overlay" onClick={()=>setExtraDlg(null)}>
+            <div className="dialog" onClick={e=>e.stopPropagation()}>
+              <h3>＋ Añadir ejercicio</h3>
+              <div className="dlg-sub">Fuera del plan, después de <b>{d.tras}</b>.</div>
+              <div className="dlg-row">
+                <input className="cambio-buscar" type="text" placeholder="Buscar o escribir otro…"
+                  value={d.buscar} onChange={e=>setExtraDlg({...d, buscar: e.target.value})} />
+              </div>
+              <div className="cambio-list" style={{maxHeight:'30vh'}}>
+                {recientes.length > 0 && <div className="cambio-sec">Usados antes</div>}
+                {recientes.map(opt)}
+                {delPlan.length > 0 && <div className="cambio-sec">Del plan</div>}
+                {delPlan.map(opt)}
+                {libre && !usados.concat(nombresPlan).some(n => normName(n) === normName(libre)) &&
+                  <button className={'cambio-opt' + (normName(libre) === normName(d.nombre) ? ' sel' : '')} onClick={()=>setExtraDlg({...d, nombre: libre})}>+ Usar «{libre}»</button>}
+              </div>
+              <div className="extra-cfg">
+                <div className="extra-fila"><span>Elegido</span><b style={{color: d.nombre ? 'var(--text)' : 'var(--dim2)'}}>{d.nombre || '—'}</b></div>
+                <div className="extra-fila"><span>Series</span>{contador('sets', 1, 10)}</div>
+                <div className="extra-fila"><span>Reps mín.</span>{contador('repsMin', 1, 50)}</div>
+                <div className="extra-fila"><span>Reps máx.</span>{contador('repsMax', 1, 50)}</div>
+              </div>
+              <div className="dlg-actions">
+                <button className="dlg-cancel" onClick={()=>setExtraDlg(null)}>Cancelar</button>
+                <button className="dlg-save" disabled={!d.nombre} style={d.nombre ? null : {opacity: .4}} onClick={anadirExtra}>Añadir</button>
               </div>
             </div>
           </div>
