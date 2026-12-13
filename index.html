@@ -332,6 +332,12 @@ const ALIAS_NOMBRES = {
 };
 const nombreCanon = (s) => ALIAS_NOMBRES[normName(s || '')] || s;
 const canonName = (s) => normName(nombreCanon(s));
+// PARCHE_37_PLIOMETRIA: ejercicios de pliometría de la especificación del plan (los unilaterales, por lado)
+const PLIO_NOMBRES = ['Snap down', 'Drop landing', 'Jump & stick', 'Squat jump', 'Pogo jumps', 'Lateral hops',
+  'Split squat jump', '180° jump', 'Box jump', 'Drop jump', 'Single leg hop', 'Broad jump', 'Saltos en cruz'];
+const PLIO_LADO = ['Split squat jump', '180° jump', 'Single leg hop'];
+const esPlio = (n) => PLIO_NOMBRES.some(p => normName(p) === normName(n || ''));
+const plioLado = (n) => PLIO_LADO.some(p => normName(p) === normName(n || ''));
 const buscarTarget = (t, name) => t[normName(name)] || t[Object.keys(t).find(k => canonName(k) === canonName(name))] || null;
 const todayStr = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 // "2026-10-19T18:32:05+02:00": hora local con desfase (lo que espera CoachAI)
@@ -453,6 +459,13 @@ function bloquesV2(phase){
       fase: phase.desc || 'Movilidad', faseN: phase.n || '', time: phase.time || null,
       raw: (phase.n || '') + '·' + e.nombre
     };
+    if (e.tipo === 'pliometria') return {   // PARCHE_37_PLIOMETRIA: sin RIR, como el core; kilos solo si con_peso
+      kind: 'core', plio: true, name: e.nombre, sets: e.series, repsMin: e.reps_min, repsMax: e.reps_max != null ? e.reps_max : e.reps_min,
+      perSide: e.por_lado ? '/lado' : null, isTime: false, rir: null, tempo: null, noLockout: false,
+      conPeso: !!e.con_peso, intensidad: e.intensidad || null, alternativas: e.alternativas || [], nota: e.nota || null, tipo: 'pliometria',
+      restSec, rest: e.descanso_s ? e.descanso_s + 's' : rest,
+      raw: (phase.n || '') + '·' + e.nombre
+    };
     return {
       kind: e.tipo === 'core' ? 'core' : 'exercise',
       name: e.nombre, sets: e.series, repsMin: e.reps_min, repsMax: e.reps_max != null ? e.reps_max : e.reps_min,
@@ -499,6 +512,7 @@ function lastSessionFor(history, name, excludeDate){
   return recs[0];
 }
 function progression(ex, lastRec, dayCtx){
+  if (ex.plio) return { type:'none', text:'' };   // PARCHE_37_PLIOMETRIA
   if (dayCtx.is_deload) return { type:'none', text:'DELOAD: mismo peso, RIR 3, sin fallo' };
   if (dayCtx.hsr && /sentadilla|peso muerto/i.test(ex.name)) return { type:'none', text:'HSR: 75-80% habitual, tempo 3-0-3' };
   if (dayCtx.bridge) return { type:'none', text:'Puente: equipamiento limitado, RIR 2-3' };
@@ -565,7 +579,7 @@ function TimerBar({timer, onAdd, onSkip}){
   );
 }
 
-function SetRow({idx, total, data, ref_, isTime, hasWeight, optionalWeight, onChange, onCheck, onPC}){
+function SetRow({idx, total, data, ref_, isTime, hasWeight, optionalWeight, onChange, onCheck, onPC, sinRir}){
   const wStep = 2.5, rStep = 1;
   const bump = (field, delta, step) => {
     const cur = parseFloat(String(data[field]).replace(',','.')) || 0;
@@ -592,14 +606,14 @@ function SetRow({idx, total, data, ref_, isTime, hasWeight, optionalWeight, onCh
         </div>
         <button className={'check-btn' + (data.done ? ' done' : '')} onClick={onCheck}>✓</button>
       </div>
-      <div className={'rir-row' + (data.faltaRir ? ' falta' : '')}>
+      {!sinRir && <div className={'rir-row' + (data.faltaRir ? ' falta' : '')}>   {/* PARCHE_37_PLIOMETRIA */}
         <span className="rir-label">{data.faltaRir ? 'RIR?' : 'RIR'}</span>
         {[0,1,2,3,4].map(v => (
           <button key={v} className={'rir-chip' + (data.rir === v ? ' sel' : '')}
             onClick={()=>onChange('rir', data.rir === v ? '' : v)}>{v}</button>
         ))}
         {hasWeight && <button className={'pc-chip' + (data.pc ? ' sel' : '')} title="Usar peso corporal" onClick={onPC}>PC</button>}
-      </div>
+      </div>}
       {ref_ && <div className="set-ref">Ref: {ref_}{data.done ? <span className="ok"> · hecha</span> : null}</div>}
     </div>
   );
@@ -688,7 +702,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
   const today = logDate;   // fecha con la que se registra (por defecto hoy, editable)
   const lastRec = useMemo(()=>lastSessionFor(history, ex.name, today), [history, ex.name, today]);
   const prog = useMemo(()=>progression(ex, lastRec, dayCtx), [ex, lastRec, dayCtx]);
-  const hasWeight = true;                          // el core también admite lastre/polea
+  const hasWeight = !ex.plio || !!ex.conPeso;   // PARCHE_37_PLIOMETRIA: la pliometría, sin kilos salvo con_peso;                          // el core también admite lastre/polea
   const optionalWeight = ex.kind === 'core';       // en core el peso es opcional
   const isTime = ex.isTime;
   const [editingTarget, setEditingTarget] = useState(false);
@@ -827,6 +841,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
         )}
         {ex.planName && ex.planName !== ex.name && <div className="cambio-tag">⇄ En lugar de: {ex.planName}</div>}
         {ex.extra && <div className="cambio-tag">＋ Fuera de plan</div>}
+        {ex.plio && <div className="cambio-tag" style={{color:'var(--purple)'}}>⚡ Pliometría{ex.intensidad ? ' ' + ex.intensidad : ''} · sin RIR</div>}
         {ex.nota && <div className="ex-last">{ex.nota}</div>}
         {lastSummary && <div className="ex-last">Última: {lastSummary}</div>}
         {pastRec && <div className="ex-done-count">✓ Entrenado el {pastRec.date}: {pastRec.sets.map(fmtSet).join(' · ')}</div>}
@@ -835,7 +850,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
           : (prog.text && <div className={'prog '+prog.type}>{prog.text}</div>)}
         {doneCount > 0 && <div className="ex-done-count">{doneCount}/{ex.sets} series ✓</div>}
       </button>
-      {expanded && hasWeight && (
+      {expanded && (
         <div className="target-row" style={{padding:'0 14px 4px'}}>
           {editingTarget ? (
             <React.Fragment>
@@ -846,11 +861,11 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
             </React.Fragment>
           ) : (
             <React.Fragment>
-              <button className="target-btn" onClick={()=>{
+              {hasWeight && <button className="target-btn" onClick={()=>{
                 setTargetDraft(target && target.weight != null ? String(target.weight).replace('.',',') : (prog.w != null ? String(prog.w).replace('.',',') : ''));
                 setEditingTarget(true);
-              }}>✎ {target && target.weight != null ? 'Editar objetivo' : 'Fijar peso objetivo'}</button>
-              {target && target.weight != null && <button className="target-btn clear" onClick={clearTarget}>✕ Quitar</button>}
+              }}>✎ {target && target.weight != null ? 'Editar objetivo' : 'Fijar peso objetivo'}</button>}
+              {hasWeight && target && target.weight != null && <button className="target-btn clear" onClick={clearTarget}>✕ Quitar</button>}
               {!ex.extra && <button className="target-btn" onClick={()=>onCambiar(ex)}>⇄ Cambiar</button>}
               <button className="target-btn" style={{marginLeft:'auto'}} onClick={openTechnique}>🎬</button>
             </React.Fragment>
@@ -860,7 +875,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
       {expanded && (
         <div className="sets">
           {rows.map((r,i)=>(
-            <SetRow key={i} idx={i} total={ex.sets} data={r} ref_={refFor(i)}
+            <SetRow key={i} idx={i} total={ex.sets} data={r} ref_={refFor(i)} sinRir={!!ex.plio}
               isTime={isTime} hasWeight={hasWeight} optionalWeight={optionalWeight}
               onChange={(f,v)=>change(i,f,v)} onCheck={()=>check(i)} onPC={()=>togglePC(i)} />
           ))}
@@ -1016,6 +1031,8 @@ function App(){
       }
       if (ex.planName && ex.planName !== ex.name) rec.ejercicio_plan = ex.planName; else delete rec.ejercicio_plan;
       if (ex.extra) rec.fuera_plan = true;   // PARCHE_32_EXTRAS
+      if (ex.plio){ rec.tipo = 'pliometria'; rec.por_lado = !!ex.perSide; }   // PARCHE_37_PLIOMETRIA
+      if (ex.isTime) rec.unidad = 'segundos'; else delete rec.unidad;
       rec.sets = rec.sets.filter(s => s.set_num !== setNum);
       const setData = { set_num: setNum, weight_kg: weight, reps };
       if (today === todayStr()) setData.ts = isoLocal(new Date());   // hora real (no en registros retroactivos)
@@ -1096,7 +1113,7 @@ function App(){
   const nombresPlan = useMemo(()=>{
     const vistos = new Map();
     (weeks || []).forEach(w => (w.days || []).forEach(d => (d.phases || []).forEach(ph => parsePhase(ph).forEach(b => {
-      if ((b.kind === 'exercise' || b.kind === 'core') && !vistos.has(canonName(b.name))) vistos.set(canonName(b.name), nombreCanon(b.name));
+      if ((b.kind === 'exercise' || b.kind === 'core') && !b.plio && !vistos.has(canonName(b.name))) vistos.set(canonName(b.name), nombreCanon(b.name));
     }))));
     return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es'));
   }, [weeks]);
@@ -1107,7 +1124,8 @@ function App(){
     if (blocks.some(b => (b.kind === 'exercise' || b.kind === 'core') && canonName(b.name) === canonName(name))){
       showToast('«' + name + '» ya está en la sesión'); return;
     }
-    const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, sets: d.sets, repsMin: d.repsMin, repsMax: Math.max(d.repsMin, d.repsMax), despues: d.despues };
+    const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, sets: d.sets, repsMin: d.repsMin, repsMax: Math.max(d.repsMin, d.repsMax), despues: d.despues,
+      ...(d.unidad === 'segundos' && !esPlio(name) ? { unidad: 'segundos' } : {}) };   // PARCHE_37_PLIOMETRIA
     setExtras(x => { const nx = {...x, [extrasKey]: [...(x[extrasKey] || []), e]}; saveExtras(nx); return nx; });
     setExtraDlg(null);
     if (d.despues === EXTRA_INICIO){   // PARCHE_35_INICIO: abrir la tarjeta nueva (ocupa el sitio del primer ejercicio del plan)
@@ -1145,8 +1163,10 @@ function App(){
     }));
     // PARCHE_32_EXTRAS: ejercicios añadidos fuera del plan, justo después del elegido
     const lista = extras[logDate + '|' + sessionKey] || [];
-    const aBloque = e => ({ kind: 'exercise', name: e.name, planName: e.name, sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax,
-        rir: null, rest: null, restSec: 90, alternativas: [], raw: 'extra·' + e.id, extra: true, extraId: e.id });
+    const aBloque = e => { const pl = esPlio(e.name);   // PARCHE_37_PLIOMETRIA: pliometría sin RIR; isométricos en segundos
+      return { kind: pl ? 'core' : 'exercise', plio: pl, name: e.name, planName: e.name, sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax,
+        isTime: !pl && e.unidad === 'segundos', perSide: pl && plioLado(e.name) ? '/lado' : null,
+        rir: null, rest: pl ? '90s' : null, restSec: 90, alternativas: [], raw: 'extra·' + e.id, extra: true, extraId: e.id }; };
     // PARCHE_35_INICIO: los añadidos al principio, delante del primer ejercicio (tras calentamiento y movilidad), en su orden
     const ini = lista.filter(e => e.despues === EXTRA_INICIO).map(e => ({...aBloque(e), inicio: true}));
     if (ini.length){
@@ -1676,6 +1696,8 @@ function App(){
       {cambioDlg && (() => {
         const ex = cambioDlg.ex, q = normName(cambioDlg.buscar || '');
         const alts = (ex.alternativas || []).filter(n => !q || normName(n).includes(q));
+        const plioAlt = ex.plio ? PLIO_NOMBRES.filter(n => normName(n) !== normName(ex.name) && !(ex.alternativas || []).some(a => normName(a) === normName(n))
+          && (!q || normName(n).includes(q))) : [];   // PARCHE_37_PLIOMETRIA
         const recientes = usados.filter(n => normName(n) !== normName(ex.planName) && !(ex.alternativas || []).some(a => normName(a) === normName(n))
           && (!q || normName(n).includes(q))).slice(0, 25);
         const libre = (cambioDlg.buscar || '').trim();
@@ -1693,6 +1715,8 @@ function App(){
                 {ex.planName !== ex.name && <button className="cambio-opt" onClick={()=>cambiarEjercicio(ex.planName, null)}>↩ Volver al del plan: {ex.planName}</button>}
                 {alts.length > 0 && <div className="cambio-sec">Alternativas del plan</div>}
                 {alts.map(opt)}
+                {plioAlt.length > 0 && <div className="cambio-sec">Pliometría</div>}
+                {plioAlt.map(opt)}
                 {recientes.length > 0 && <div className="cambio-sec">Usados antes</div>}
                 {recientes.map(opt)}
                 {libre && !usados.concat(ex.alternativas || []).some(n => normName(n) === normName(libre)) &&
@@ -1710,6 +1734,9 @@ function App(){
         const enSesion = new Set(blocks.filter(b => b.kind === 'exercise' || b.kind === 'core').map(b => canonName(b.name)));
         const filtra = l => l.filter(n => !enSesion.has(canonName(n)) && (!q || normName(n).includes(q)));
         const recientes = filtra(usados).slice(0, 15);
+        const plioL = filtra(PLIO_NOMBRES);   // PARCHE_37_PLIOMETRIA
+        const plioSel = esPlio(d.nombre), seg = !plioSel && d.unidad === 'segundos';
+        const medida = (u) => setExtraDlg({...d, unidad: u, ...(u === 'segundos' ? (d.unidad === 'segundos' ? {} : {repsMin: 20, repsMax: 30}) : (d.unidad === 'segundos' ? {repsMin: 8, repsMax: 12} : {}))});
         const delPlan = filtra(nombresPlan).filter(n => !recientes.some(r => canonName(r) === canonName(n))).slice(0, 25);
         const libre = (d.buscar || '').trim();
         const opt = n => <button key={n} className={'cambio-opt' + (normName(n) === normName(d.nombre) ? ' sel' : '')} onClick={()=>setExtraDlg({...d, nombre: n})}>{n}</button>;
@@ -1718,11 +1745,11 @@ function App(){
           if (nd.repsMax < nd.repsMin) { if (campo === 'repsMin') nd.repsMax = nd.repsMin; else nd.repsMin = nd.repsMax; }
           setExtraDlg(nd);
         };
-        const contador = (campo, min, max) => (
+        const contador = (campo, min, max, st = 1) => (
           <span className="extra-num">
-            <button className="target-btn" aria-label="menos" onClick={()=>paso(campo, -1, min, max)}>−</button>
+            <button className="target-btn" aria-label="menos" onClick={()=>paso(campo, -st, min, max)}>−</button>
             <b>{d[campo]}</b>
-            <button className="target-btn" aria-label="más" onClick={()=>paso(campo, 1, min, max)}>+</button>
+            <button className="target-btn" aria-label="más" onClick={()=>paso(campo, st, min, max)}>+</button>
           </span>);
         return (
           <div className="overlay" onClick={()=>setExtraDlg(null)}>
@@ -1738,14 +1765,22 @@ function App(){
                 {recientes.map(opt)}
                 {delPlan.length > 0 && <div className="cambio-sec">Del plan</div>}
                 {delPlan.map(opt)}
-                {libre && !usados.concat(nombresPlan).some(n => normName(n) === normName(libre)) &&
+                {plioL.length > 0 && <div className="cambio-sec">Pliometría</div>}
+                {plioL.map(opt)}
+                {libre && !usados.concat(nombresPlan, PLIO_NOMBRES).some(n => normName(n) === normName(libre)) &&
                   <button className={'cambio-opt' + (normName(libre) === normName(d.nombre) ? ' sel' : '')} onClick={()=>setExtraDlg({...d, nombre: libre})}>+ Usar «{libre}»</button>}
               </div>
               <div className="extra-cfg">
                 <div className="extra-fila"><span>Elegido</span><b style={{color: d.nombre ? 'var(--text)' : 'var(--dim2)'}}>{d.nombre || '—'}</b></div>
                 <div className="extra-fila"><span>Series</span>{contador('sets', 1, 10)}</div>
-                <div className="extra-fila"><span>Reps mín.</span>{contador('repsMin', 1, 50)}</div>
-                <div className="extra-fila"><span>Reps máx.</span>{contador('repsMax', 1, 50)}</div>
+                {plioSel ? <div className="extra-fila" style={{color:'var(--purple)'}}><span>Tipo</span>⚡ Pliometría · sin RIR</div>
+                  : <div className="extra-fila"><span>Medida</span><span style={{display:'flex', gap:6}}>   {/* PARCHE_37_PLIOMETRIA */}
+                    {[['reps', 'Reps'], ['segundos', 'Segundos']].map(([u, t]) => {
+                      const sel = u === 'segundos' ? seg : !seg;
+                      return <button key={u} className="target-btn" aria-pressed={sel} onClick={()=>medida(u)}
+                        style={sel ? {borderColor:'var(--blue)', color:'var(--blue)'} : null}>{t}</button>; })}</span></div>}
+                <div className="extra-fila"><span>{seg ? 'Seg. mín.' : 'Reps mín.'}</span>{contador('repsMin', seg ? 5 : 1, seg ? 300 : 50, seg ? 5 : 1)}</div>
+                <div className="extra-fila"><span>{seg ? 'Seg. máx.' : 'Reps máx.'}</span>{contador('repsMax', seg ? 5 : 1, seg ? 300 : 50, seg ? 5 : 1)}</div>
               </div>
               <div className="dlg-actions">
                 <button className="dlg-cancel" onClick={()=>setExtraDlg(null)}>Cancelar</button>
