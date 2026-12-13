@@ -258,6 +258,7 @@ const saveCambios = (c) => localStorage.setItem(CAMBIOS_KEY, JSON.stringify(c));
 const EXTRAS_KEY = 'gb2_extras';
 const loadExtras = () => { try { return JSON.parse(localStorage.getItem(EXTRAS_KEY)) || {}; } catch(e){ return {}; } };
 const saveExtras = (x) => localStorage.setItem(EXTRAS_KEY, JSON.stringify(x));
+const EXTRA_INICIO = '^inicio';   // PARCHE_35_INICIO: «despues» de un ejercicio añadido al principio
 // Envío a CoachAI: la dirección se guarda solo en este navegador (nada privado en el repositorio)
 const SYNC_KEY = 'gb2_sync';                // {url (Tailscale), urlLocal (wifi), auto, preferida, ultimo:{fecha, n, via, error}}
 const ENVIADAS_KEY = 'gb2_sync_enviadas';   // {"fecha|sesión": firma de lo enviado}
@@ -1106,9 +1107,17 @@ function App(){
     if (blocks.some(b => (b.kind === 'exercise' || b.kind === 'core') && canonName(b.name) === canonName(name))){
       showToast('«' + name + '» ya está en la sesión'); return;
     }
-    const e = { id: Date.now().toString(36), name, sets: d.sets, repsMin: d.repsMin, repsMax: Math.max(d.repsMin, d.repsMax), despues: d.despues };
+    const e = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, sets: d.sets, repsMin: d.repsMin, repsMax: Math.max(d.repsMin, d.repsMax), despues: d.despues };
     setExtras(x => { const nx = {...x, [extrasKey]: [...(x[extrasKey] || []), e]}; saveExtras(nx); return nx; });
     setExtraDlg(null);
+    if (d.despues === EXTRA_INICIO){   // PARCHE_35_INICIO: abrir la tarjeta nueva (ocupa el sitio del primer ejercicio del plan)
+      const k = blocks.findIndex(b => (b.kind === 'exercise' || b.kind === 'core') && !b.inicio);
+      if (k >= 0){
+        const nid = sessionKey + '-' + k;
+        setExpandedEx(nid);
+        setTimeout(()=>{ const el = document.getElementById('exc-' + nid); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 150);
+      }
+    }
     vibrate(40);
   };
   const quitarExtra = (ex) => {
@@ -1135,9 +1144,17 @@ function App(){
       } else out.push(b);
     }));
     // PARCHE_32_EXTRAS: ejercicios añadidos fuera del plan, justo después del elegido
-    (extras[logDate + '|' + sessionKey] || []).forEach(e => {
-      const b = { kind: 'exercise', name: e.name, planName: e.name, sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax,
-        rir: null, rest: null, restSec: 90, alternativas: [], raw: 'extra·' + e.id, extra: true, extraId: e.id };
+    const lista = extras[logDate + '|' + sessionKey] || [];
+    const aBloque = e => ({ kind: 'exercise', name: e.name, planName: e.name, sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax,
+        rir: null, rest: null, restSec: 90, alternativas: [], raw: 'extra·' + e.id, extra: true, extraId: e.id });
+    // PARCHE_35_INICIO: los añadidos al principio, delante del primer ejercicio (tras calentamiento y movilidad), en su orden
+    const ini = lista.filter(e => e.despues === EXTRA_INICIO).map(e => ({...aBloque(e), inicio: true}));
+    if (ini.length){
+      const p = out.findIndex(x => x.kind === 'exercise' || x.kind === 'core');
+      out.splice(p < 0 ? out.length : p, 0, ...ini);
+    }
+    lista.filter(e => e.despues !== EXTRA_INICIO).forEach(e => {
+      const b = aBloque(e);
       const i = out.findIndex(x => x.raw === e.despues);
       if (i < 0) out.push(b); else out.splice(i + 1, 0, b);
     });
@@ -1561,8 +1578,12 @@ function App(){
               }
               exNum += 1;
               const id = sessionKey+'-'+i;
-              return (
-                <ExerciseCard key={id} ex={b} num={exNum} dayCtx={dayCtx} inicioPlan={inicioPlan}
+              return (<React.Fragment key={id}>
+                {exNum === 1 && (   /* PARCHE_35_INICIO */
+                  <div className="target-row" style={{marginTop:12}}>
+                    <button className="target-btn" onClick={()=>setExtraDlg({ despues: EXTRA_INICIO, tras: null, buscar: '', nombre: '', sets: 3, repsMin: 8, repsMax: 12 })}>＋ Añadir ejercicio al principio</button>
+                  </div>)}
+                <ExerciseCard ex={b} num={exNum} dayCtx={dayCtx} inicioPlan={inicioPlan}
                   history={history} sessionKey={sessionKey}
                   onSetDone={onSetDone}
                   target={buscarTarget(targets, b.name)}
@@ -1576,7 +1597,7 @@ function App(){
                   onQuitar={quitarExtra}
                   expanded={expandedEx === id}
                   onToggle={()=>setExpandedEx(e => e===id ? null : id)} />
-              );
+              </React.Fragment>);
             })}
 
             <div className="notes-card">
@@ -1707,7 +1728,7 @@ function App(){
           <div className="overlay" onClick={()=>setExtraDlg(null)}>
             <div className="dialog" onClick={e=>e.stopPropagation()}>
               <h3>＋ Añadir ejercicio</h3>
-              <div className="dlg-sub">Fuera del plan, después de <b>{d.tras}</b>.</div>
+              <div className="dlg-sub">{d.despues === EXTRA_INICIO ? <>Fuera del plan, <b>al principio</b> de la sesión.</> : <>Fuera del plan, después de <b>{d.tras}</b>.</>}</div>
               <div className="dlg-row">
                 <input className="cambio-buscar" type="text" placeholder="Buscar o escribir otro…"
                   value={d.buscar} onChange={e=>setExtraDlg({...d, buscar: e.target.value})} />
