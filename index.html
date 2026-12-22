@@ -372,16 +372,19 @@ const MIGRACION = migrarDesdeV1();
 const vibrate = (p) => { if (navigator.vibrate) navigator.vibrate(p); };
 const normName = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 // PARCHE_28_ALIAS: nombres antiguos del press de banca -> nombre nuevo (los mismos alias que CoachAI)
-const ALIAS_NOMBRES = {
-  'press banca plano': 'Press banca plano mancuernas',
-  'press banca mancuernas': 'Press banca plano mancuernas',
-  'press inclinado mancuernas': 'Press banca inclinado mancuernas',
-  'press banca multipower': 'Press banca plano multipower',
-  'press inclinado multipower': 'Press banca inclinado multipower',
-  'press banca declinado': 'Press banca declinado barra',
-};
-const nombreCanon = (s) => ALIAS_NOMBRES[normName(s || '')] || s;
-const canonName = (s) => normName(nombreCanon(s));
+// PARCHE_47_NOMBRES: los mismos nombres equivalentes que la tabla de CoachAI (2.9). Al conectar
+// se actualizan desde CoachAI (/api/fuerza/nombres) y se guardan en gb2_alias.
+const ALIAS_BASE = {"zancadas mancuernas":"Zancadas estáticas mancuernas","crunch cable":"Crunch en polea","dominadas jalon":"Dominadas / jalón al pecho","dominadas":"Dominadas / jalón al pecho","face pull polea":"Face pull en polea","jalon pecho":"Jalón al pecho","triceps polea":"Tríceps polea cuerda","elevacion lateral polea":"Elevación lateral en polea","elevacion lateral":"Elevación lateral mancuernas","press hombros":"Press hombros mancuernas","leg curl":"Leg curl tumbado","core a reducido dead bug":"Dead bug","core b reducido pallof press":"Pallof press","core c reducido hollow body":"Hollow body","sentadilla trasera o goblet":"Sentadilla goblet/mancuernas","sentadilla con peso o bulgara peso corporal":"Sentadilla goblet/mancuernas","bisagra peso muerto rumano o hip thrust a una pierna":"Peso muerto rumano","empuje flexiones pies elevados si son faciles":"Flexiones pies elevados","tiron dominadas o remo invertido":"Remo invertido en barra","chin ups":"Dominadas / jalón al pecho","pull ups":"Dominadas / jalón al pecho","face pull":"Face pull en polea","face pulls":"Face pull en polea","push ups":"Flexiones","diamond push ups":"Flexiones diamante","decline push ups":"Flexiones pies elevados","assisted dips":"Fondos paralelas asistidos","barbell hip thrust":"Hip thrust barra","hip thrust":"Hip thrust barra","lat pulldown":"Jalón al pecho","pulldown":"Jalón al pecho","close grip lat pulldown":"Jalón al pecho agarre cerrado","reverse grip pulldown":"Jalón al pecho agarre supino","underhand lat pulldown":"Jalón al pecho agarre supino","conventional deadlift":"Peso muerto convencional","deadlift":"Peso muerto convencional","rdl":"Peso muerto rumano","romanian deadlift":"Peso muerto rumano","leg press":"Prensa de piernas","arnold press":"Press Arnold","barbell bench press":"Press banca plano barra","bench press":"Press banca plano barra","flat bench press":"Press banca plano barra","machine shoulder press":"Press hombros en máquina","shoulder press machine":"Press hombros en máquina","db shoulder press":"Press hombros mancuernas","dumbbell shoulder press":"Press hombros mancuernas","incline db press":"Press banca inclinado mancuernas","incline dumbbell press":"Press banca inclinado mancuernas","seated dumbbell press":"Press militar mancuernas sentado","dumbbell pullover":"Pullover mancuerna","barbell row":"Remo en barra pronado","bent over row":"Remo en barra pronado","pendlay row":"Remo en barra pronado","cable row":"Remo en polea baja sentado","seated cable row":"Remo en polea baja sentado","australian pull up":"Remo invertido en barra","inverted row":"Remo invertido en barra","db row":"Remo mancuerna un brazo","dumbbell row":"Remo mancuerna un brazo","one arm dumbbell row":"Remo mancuerna un brazo","meadows row":"Remo Meadows","goblet squat":"Sentadilla goblet/mancuernas","dumbbell split squat":"Zancadas estáticas mancuernas","static lunge":"Zancadas estáticas mancuernas","alternating dumbbell curl":"Curl alterno mancuernas","dumbbell curl":"Curl alterno mancuernas","barbell curl":"Curl bíceps barra","ez bar curl":"Curl bíceps barra","concentration curl":"Curl concentrado","cable curl":"Curl en polea baja","hammer curl":"Curl martillo mancuernas","nordic curl":"Curl nórdico isquiotibial","nordic hamstring curl":"Curl nórdico isquiotibial","spider curl":"Curl spider en banco inclinado","lateral raise machine":"Elevación lateral en máquina","machine lateral raise":"Elevación lateral en máquina","cable lateral raise":"Elevación lateral en polea","dumbbell lateral raise":"Elevación lateral mancuernas","lateral raise":"Elevación lateral mancuernas","lateral raises":"Elevación lateral mancuernas","calf raise":"Elevación talones","standing calf raise":"Elevación talones","leg extension":"Extensión de cuádriceps","reverse grip pushdown":"Extensión polea inversa","curl femoral sentado":"Leg curl sentado","seated leg curl":"Leg curl sentado","curl femoral tumbado":"Leg curl tumbado","lying leg curl":"Leg curl tumbado","rope pushdown":"Tríceps polea cuerda","triceps rope pushdown":"Tríceps polea cuerda","ab wheel rollout":"Ab Wheel","cable crunch":"Crunch en polea","front plank":"Plank","plancha":"Plank","plancha lateral":"Plank lateral","side plank":"Plank lateral","db bench press":"Press banca plano mancuernas","dumbbell bench press":"Press banca plano mancuernas","incline bench press":"Press banca inclinado barra","decline bench press":"Press banca declinado barra","smith machine bench press":"Press banca plano multipower","smith bench press":"Press banca plano multipower","smith incline press":"Press banca inclinado multipower","incline smith press":"Press banca inclinado multipower","chest press":"Press pecho en máquina","machine chest press":"Press pecho en máquina","cable chest press":"Press pecho en polea","dumbbell fly":"Aperturas mancuernas","dumbbell flyes":"Aperturas mancuernas","aperturas con mancuernas":"Aperturas mancuernas","pec deck":"Aperturas en máquina","machine fly":"Aperturas en máquina","contractor de pecho":"Aperturas en máquina","cable crossover":"Cruce de poleas","cable fly":"Cruce de poleas","aperturas en polea":"Cruce de poleas","dips":"Fondos en paralelas","chest dips":"Fondos en paralelas","fondos":"Fondos en paralelas","assisted pull ups":"Dominadas asistidas","underhand barbell row":"Remo con barra supino","yates row":"Remo con barra supino","machine row":"Remo en máquina","seated machine row":"Remo en máquina","chest supported row":"Remo en máquina","high cable row":"Remo en polea alta","t bar row":"Remo en T","smith machine row":"Remo en multipower","straight arm pulldown":"Pullover en polea","cable pullover":"Pullover en polea","jalon con brazos rectos":"Pullover en polea","dumbbell shrugs":"Encogimientos mancuernas","shrugs":"Encogimientos mancuernas","encogimientos":"Encogimientos mancuernas","back extension":"Hiperextensiones","hyperextension":"Hiperextensiones","extensiones lumbares":"Hiperextensiones","overhead press":"Press militar barra de pie","ohp":"Press militar barra de pie","military press":"Press militar barra de pie","press militar":"Press militar barra de pie","smith machine shoulder press":"Press militar multipower","rear delt fly":"Pájaros mancuernas","reverse fly":"Pájaros mancuernas","bent over lateral raise":"Pájaros mancuernas","pajaro":"Pájaros mancuernas","reverse pec deck":"Pájaros en máquina","rear delt machine":"Pájaros en máquina","cable rear delt fly":"Pájaros en polea","reverse cable fly":"Pájaros en polea","front raise":"Elevación frontal","elevaciones frontales":"Elevación frontal","upright row":"Remo al mentón","cable hammer curl":"Curl martillo en polea","rope hammer curl":"Curl martillo en polea","preacher curl":"Curl predicador","curl scott":"Curl predicador","curl en banco scott":"Curl predicador","machine curl":"Curl bíceps en máquina","machine bicep curl":"Curl bíceps en máquina","incline dumbbell curl":"Curl inclinado mancuernas","incline curl":"Curl inclinado mancuernas","bayesian curl":"Curl bayesiano en polea","bayesian cable curl":"Curl bayesiano en polea","triceps pushdown":"Tríceps polea barra","tricep pushdown":"Tríceps polea barra","cable pushdown":"Tríceps polea barra","extension triceps en polea":"Tríceps polea barra","overhead cable triceps extension":"Extensión tríceps sobre la cabeza en polea","overhead triceps extension":"Extensión tríceps sobre la cabeza en polea","skull crusher":"Press francés","skullcrusher":"Press francés","lying triceps extension":"Press francés","press frances barra z":"Press francés","triceps kickback":"Patada de tríceps","kickback":"Patada de tríceps","close grip bench press":"Press banca agarre cerrado","cgbp":"Press banca agarre cerrado","dip machine":"Fondos en máquina","machine dips":"Fondos en máquina","seated dip":"Fondos en máquina","bench dips":"Fondos en banco","back squat":"Sentadilla trasera barra","barbell squat":"Sentadilla trasera barra","squat":"Sentadilla trasera barra","sentadilla con barra":"Sentadilla trasera barra","front squat":"Sentadilla frontal","smith machine squat":"Sentadilla multipower","smith squat":"Sentadilla multipower","bulgarian split squat":"Sentadilla búlgara mancuernas","split squat bulgara":"Sentadilla búlgara mancuernas","sentadilla hack":"Hack squat","hack squat machine":"Hack squat","walking lunges":"Zancadas caminando","lunges":"Zancadas caminando","zancadas":"Zancadas caminando","step up":"Subidas al cajón","step ups":"Subidas al cajón","box step up":"Subidas al cajón","subidas al step":"Subidas al cajón","hip thrust machine":"Hip thrust en máquina","machine hip thrust":"Hip thrust en máquina","glute drive":"Hip thrust en máquina","smith hip thrust":"Hip thrust multipower","smith machine hip thrust":"Hip thrust multipower","glute bridge":"Puente de glúteo","puente gluteo":"Puente de glúteo","cable kickback":"Patada de glúteo en polea","glute kickback":"Patada de glúteo en polea","hip abduction":"Abducción en máquina","abductor machine":"Abducción en máquina","abductores maquina":"Abducción en máquina","hip adduction":"Aducción en máquina","adductor machine":"Aducción en máquina","aductores maquina":"Aducción en máquina","sumo deadlift":"Peso muerto sumo","dumbbell romanian deadlift":"Peso muerto rumano mancuernas","db rdl":"Peso muerto rumano mancuernas","seated calf raise":"Elevación talones sentado","calf press":"Elevación talones en prensa","leg press calf raise":"Elevación talones en prensa","hanging leg raise":"Elevación de piernas colgado","hanging knee raise":"Elevación de piernas colgado","elevacion de rodillas colgado":"Elevación de piernas colgado","ab rollout":"Rueda abdominal de rodillas","rueda abdominal":"Rueda abdominal de rodillas","russian twist":"Giros rusos","cable woodchop":"Leñador en polea","woodchopper":"Leñador en polea","woodchop":"Leñador en polea","medicine ball slam":"Lanzamiento de balón medicinal","ball slam":"Lanzamiento de balón medicinal","med ball throw":"Lanzamiento de balón medicinal","farmer s walk":"Farmer walk","paseo del granjero":"Farmer walk","farmer carry":"Farmer walk","barbell good morning":"Good morning con barra","buenos dias":"Good morning con barra","single leg hip bridge":"Hip bridge unilateral","puente de gluteo unilateral":"Hip bridge unilateral","good mornings":"Good morning","single leg knee extension":"Extensión de rodilla unilateral","palms to object":"Palmas a objeto regulable","thoracic openers":"Aperturas torácicas","open book":"Aperturas torácicas","shoulder dislocates":"Dislocaciones con goma","band dislocates":"Dislocaciones con goma","car decubito prono":"CAR DP","cars decubito prono":"CAR DP","prone cars":"CAR DP","dislocaciones con goma decubito prono":"Dislocaciones con goma DP","prone band dislocates":"Dislocaciones con goma DP","cuban rotations":"Cuban rotation","rotacion cubana":"Cuban rotation","sentadilla del pescador":"Fisherman squat","postura del sastre":"Tailor pose","pissing dog":"Pissing dog pose con rodilla flexionada","pissing dog pose":"Pissing dog pose con rodilla flexionada","horse stance":"Horsestance 5ft","horsestance":"Horsestance 5ft","horse stance 5ft":"Horsestance 5ft","press banca plano":"Press banca plano mancuernas","press banca mancuernas":"Press banca plano mancuernas","press inclinado mancuernas":"Press banca inclinado mancuernas","press banca multipower":"Press banca plano multipower","press inclinado multipower":"Press banca inclinado multipower","press banca declinado":"Press banca declinado barra","snap down landing":"Snap down","descenso rapido con aterrizaje":"Snap down","caida desde cajon":"Drop landing","aterrizaje desde altura":"Drop landing","salto con aterrizaje controlado":"Jump & stick","salto en sentadilla":"Squat jump","sj":"Squat jump","pogo hops":"Pogo jumps","saltos pogo":"Pogo jumps","saltos laterales a dos pies":"Lateral hops","salto en zancada":"Split squat jump","alternating split squat jump":"Split squat jump","salto con giro":"180° jump","jump turn":"180° jump","salto al cajon":"Box jump","salto desde cajon salto inmediato":"Drop jump","dj":"Drop jump","salto unilateral":"Single leg hop","single leg jump":"Single leg hop","salto largo":"Broad jump","standing long jump":"Broad jump","saltos multidireccionales":"Saltos en cruz","cross jumps":"Saltos en cruz","hip flexor stretch":"Estiramiento flexor de cadera","estiramiento de flexor de cadera":"Estiramiento flexor de cadera","estiramiento flexores de cadera":"Estiramiento flexor de cadera","estiramiento de flexores de cadera":"Estiramiento flexor de cadera"};
+const ALIAS_KEY = 'gb2_alias';
+let ALIAS_NOMBRES = ALIAS_BASE;
+try { ALIAS_NOMBRES = {...ALIAS_BASE, ...(JSON.parse(localStorage.getItem(ALIAS_KEY)) || {})}; } catch(e){}
+const limpiaNombre = (s) => String(s || '').replace(/(\s+(NUEVO|★|☆|\*))+\s*$/i, '');
+const claveNombre = (s) => normName(limpiaNombre(s)).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const nombreCanon = (s) => ALIAS_NOMBRES[claveNombre(s)] || limpiaNombre(s);
+const canonName = (s) => claveNombre(nombreCanon(s));
+const unicos = (l) => l.filter((n, i) => l.findIndex(m => canonName(m) === canonName(n)) === i);
+// Cambios guardados con el nombre antiguo del ejercicio también valen
+const claveCambio = (cambios, pref, nombre) => Object.keys(cambios).find(k => k.startsWith(pref) && canonName(k.slice(pref.length)) === canonName(nombre));
 // PARCHE_37_PLIOMETRIA: ejercicios de pliometría de la especificación del plan (los unilaterales, por lado)
 const PLIO_NOMBRES = ['Snap down', 'Drop landing', 'Jump & stick', 'Squat jump', 'Pogo jumps', 'Lateral hops',
   'Split squat jump', '180° jump', 'Box jump', 'Drop jump', 'Single leg hop', 'Broad jump', 'Saltos en cruz'];
@@ -572,24 +575,60 @@ function lastSessionFor(history, name, excludeDate){
   recs.sort((a,b) => a.date < b.date ? 1 : -1);
   return recs[0];
 }
+// PARCHE_45_TRABAJO: series hechas con el peso más repetido (en empate, el mayor)
+function seriesTrabajo(rec){
+  const sets = ((rec && rec.sets) || []).filter(s => typeof s.reps === 'number');
+  const con = sets.filter(s => s.weight_kg != null);
+  if (!con.length) return { sets, total: sets.length, bajo: false };
+  const n = new Map(); con.forEach(s => n.set(s.weight_kg, (n.get(s.weight_kg) || 0) + 1));
+  const w = [...n.keys()].sort((a, b) => n.get(b) - n.get(a) || b - a)[0];
+  const deTrabajo = con.filter(s => s.weight_kg === w), ult = con.lastIndexOf(deTrabajo[deTrabajo.length-1]);
+  return { sets: deTrabajo, total: sets.length, bajo: con.slice(ult + 1).some(s => s.weight_kg < w) };
+}
+// PARCHE_47_NOMBRES: sugerencia por defecto con reps y RIR. Cada serie de trabajo se pasa al RIR que
+// toca hoy (10 reps a RIR 2 = 9 a RIR 3). Todas en el tope del rango → subir; la media una rep o más
+// por debajo del mínimo y con diferencia de al menos medio salto → bajar (Epley, como CoachAI); si no, mantener. Sin RIR en el plan: RIR 2.
+function rirObjetivo(ex){
+  const m = /RIR\s*(\d)/i.exec(ex.rir || ''), u = /últ[^\d]*(\d)/i.exec(ex.rir || '');
+  return { t: m ? +m[1] : ex.isTime ? null : 2, u: u ? +u[1] : null };
+}
 function progression(ex, lastRec, dayCtx){
   if (ex.plio) return { type:'none', text:'' };   // PARCHE_37_PLIOMETRIA
   if (dayCtx.is_deload) return { type:'none', text:'DELOAD: mismo peso, RIR 3, sin fallo' };
   if (dayCtx.hsr && /sentadilla|peso muerto/i.test(ex.name)) return { type:'none', text:'HSR: 75-80% habitual, tempo 3-0-3' };
   if (dayCtx.bridge) return { type:'none', text:'Puente: equipamiento limitado, RIR 2-3' };
   if (!lastRec) return { type:'none', text:'Sin datos previos' };
-  const sets = lastRec.sets.filter(s => typeof s.reps === 'number');
+  const { sets, bajo } = seriesTrabajo(lastRec);   // PARCHE_45_TRABAJO
   if (!sets.length) return { type:'none', text:'Sin datos previos' };
-  const lastWeight = sets[0].weight_kg;
-  if (ex.kind === 'core' || lastWeight == null) return { type:'none', text:'' };
-  const allAtMax = sets.every(s => s.reps >= ex.repsMax);
-  const anyBelowMin = sets.some(s => s.reps < ex.repsMin);
-  if (allAtMax){
-    const inc = lastWeight >= 20 ? 2.5 : 1;
-    return { type:'up', text:'↑ Subir a '+fmtKg(lastWeight+inc)+' kg', w: lastWeight+inc };
+  if (ex.kind === 'core') return { type:'none', text:'' };
+  const w = sets[0].weight_kg, { t, u } = rirObjetivo(ex);
+  const hoy = sets.map((s, i) => s.reps + (ex.isTime || t == null || s.rir == null ? 0 : s.rir - (u != null && i > 0 && i === sets.length-1 ? u : t)));
+  const media = hoy.reduce((a, b) => a + b, 0) / hoy.length;
+  const sube = !bajo && hoy.every(r => r >= ex.repsMax), baja = media <= ex.repsMin - 1;
+  const rirs = sets.map(s => s.rir).filter(r => r != null), a = Math.min(...rirs), b = Math.max(...rirs);
+  // Se dice el motivo cuando es el RIR lo que cambia la propuesta
+  const frena = !sube && t != null && rirs.length > 0 && !bajo && sets.every(s => s.reps >= ex.repsMax);
+  const motivo = frena ? ' · fue a RIR ' + (a === b ? a : a + '–' + b) + (ex.rir ? ' y hoy toca ' + t : '') : '';
+  const u2 = ex.isTime ? ' s' : ' reps';
+  if (/asistid/i.test(ex.name)){
+    if (sube) return { type:'up', text:'↑ Prueba con algo menos de ayuda' };
+    if (baja) return { type:'down', text:'↓ Pon algo más de ayuda' + motivo };
+    return { type:'same', text:'= Misma ayuda' + motivo };
   }
-  if (anyBelowMin) return { type:'down', text:'↓ Bajar a '+fmtKg(Math.max(0,lastWeight-2.5))+' kg', w: Math.max(0,lastWeight-2.5) };
-  return { type:'same', text:'= Mantener '+fmtKg(lastWeight)+' kg', w: lastWeight };
+  if (sets[0].pc || w == null || /\bgoma\b/i.test(ex.name)){   // sin kilos comparables: reps o lastre
+    const goma = /\bgoma\b/i.test(ex.name);
+    if (sube) return { type:'up', text: goma ? '↑ Más de ' + ex.repsMax + u2 + ' o goma más dura' : '↑ Más de ' + ex.repsMax + u2 + ' o añade lastre' };
+    if (baja) return { type:'down', text: (goma ? '↓ Goma más suave' : '↓ Con algo de ayuda') + ' para llegar a ' + ex.repsMin + u2 + motivo };
+    return { type:'same', text: motivo ? '= Igual que la última vez' + motivo : '= Busca llegar a ' + ex.repsMax + u2 };
+  }
+  const inc = w >= 20 ? 2.5 : 1;
+  if (sube) return { type:'up', text:'↑ Subir a '+fmtKg(w+inc)+' kg', w: w+inc };
+  const est = ex.isTime ? w - inc : w * (30 + media + t) / (30 + ex.repsMin + t), saltos = (w - est) / inc;
+  if (baja && (bajo || saltos >= 0.5)){   // solo si la diferencia justifica al menos medio salto
+    const nw = Math.max(0, Math.round((w - Math.max(1, Math.round(saltos)) * inc) * 10) / 10);
+    return { type:'down', text:'↓ Bajar a '+fmtKg(nw)+' kg' + motivo, w: nw };
+  }
+  return { type:'same', text:'= Mantener '+fmtKg(w)+' kg' + motivo, w };
 }
 
 /* ============ Componentes ============ */
@@ -681,7 +720,7 @@ function SetRow({idx, total, data, ref_, isTime, hasWeight, optionalWeight, onCh
 
 /* ============ Movilidad (8e): sin RIR; kg solo si el plan lo pide ============ */
 function MovilidadCard({items, history, sessionKey, logDate, soloMovilidad, onMarcar, onKg, titulo, onQuitar, onAnadir}){   // PARCHE_41_MOVILIDAD
-  const recDe = (ex) => history.find(r => r.date === logDate && r.session_key === sessionKey && normName(r.exercise_name) === normName(ex.name));
+  const recDe = (ex) => history.find(r => r.date === logDate && r.session_key === sessionKey && canonName(r.exercise_name) === canonName(ex.name));
   const ultimoKg = (ex) => {
     const r = history.filter(x => canonName(x.exercise_name) === canonName(ex.name) && x.date !== logDate && x.sets && x.sets.some(s => s.weight_kg != null))
       .sort((a,b) => a.date < b.date ? 1 : -1)[0];
@@ -765,6 +804,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
   const today = logDate;   // fecha con la que se registra (por defecto hoy, editable)
   const lastRec = useMemo(()=>lastSessionFor(history, ex.name, today), [history, ex.name, today]);
   const prog = useMemo(()=>progression(ex, lastRec, dayCtx), [ex, lastRec, dayCtx]);
+  const trabajo = useMemo(()=>seriesTrabajo(lastRec), [lastRec]), refT = trabajo.sets[0] || null;   // PARCHE_45_TRABAJO
   const hasWeight = !ex.plio || !!ex.conPeso;   // PARCHE_37_PLIOMETRIA: la pliometría, sin kilos salvo con_peso;                          // el core también admite lastre/polea
   const optionalWeight = ex.kind === 'core';       // en core el peso es opcional
   const isTime = ex.isTime;
@@ -773,13 +813,13 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
 
   // Registro de hoy (si existe) para hidratar el estado
   const todayRec = useMemo(()=>history.find(r =>
-    r.date === today && normName(r.exercise_name) === normName(ex.name) && r.session_key === sessionKey
+    r.date === today && canonName(r.exercise_name) === canonName(ex.name) && r.session_key === sessionKey
   ), [history, ex.name, sessionKey, today]);
 
   // Registro histórico de ESTA sesión del plan (otra fecha): para revisar semanas ya entrenadas
   const pastRec = useMemo(()=>{
     const recs = history.filter(r =>
-      deEsta(r) && normName(r.ejercicio_plan || r.exercise_name) === normName(ex.planName || ex.name) && r.date !== today
+      deEsta(r) && canonName(r.ejercicio_plan || r.exercise_name) === canonName(ex.planName || ex.name) && r.date !== today
     );
     if (!recs.length) return null;
     recs.sort((a,b) => a.date < b.date ? 1 : -1);
@@ -796,10 +836,10 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
     if (hasWeight){
       if (i === 0){
         if (target && target.weight != null) w = String(target.weight).replace('.',',');
-        else if (lastRec && lastRec.sets[0] && lastRec.sets[0].weight_kg != null){
+        else if (refT && refT.weight_kg != null){
           // Si la última vez fue a peso corporal, usar el PC actual
-          if (lastRec.sets[0].pc && bwKg != null){ w = String(bwKg).replace('.',','); pc = true; }
-          else w = String(lastRec.sets[0].weight_kg).replace('.',',');
+          if (refT.pc && bwKg != null){ w = String(bwKg).replace('.',','); pc = true; }
+          else w = String(refT.weight_kg).replace('.',',');
         }
       }
     }
@@ -876,9 +916,9 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
     return (s.pc ? 'PC ' : '') + (s.weight_kg != null ? fmtKg(s.weight_kg)+' kg × ' : '') + s.reps + (isTime?'s':' reps')
       + (s.rir != null ? ' @RIR'+s.rir : '');
   };
-  const lastSummary = lastRec && lastRec.sets.length
-    ? (lastRec.sets[0].pc ? 'PC ' : '') + (lastRec.sets[0].weight_kg != null ? fmtKg(lastRec.sets[0].weight_kg)+' kg × ' : '') + lastRec.sets[0].reps + (isTime?'s':'')
-      + (lastRec.sets[0].rir != null ? ' @RIR'+lastRec.sets[0].rir : '')
+  const lastSummary = refT
+    ? (refT.pc ? 'PC ' : '') + (refT.weight_kg != null ? fmtKg(refT.weight_kg)+' kg × ' : '') + refT.reps + (isTime?'s':'')
+      + (refT.rir != null ? ' @RIR'+refT.rir : '') + (trabajo.sets.length < trabajo.total ? ' · '+trabajo.sets.length+' de '+trabajo.total+' series' : '')
     : null;
 
   const scheme = ex.sets+' × '+(ex.repsMin===ex.repsMax ? ex.repsMin : ex.repsMin+'-'+ex.repsMax)
@@ -911,7 +951,7 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
         {ex.plio && <div className="cambio-tag" style={{color:'var(--purple)'}}>⚡ Pliometría{ex.intensidad ? ' ' + ex.intensidad : ''} · sin RIR</div>}
         {ex.nota && <div className="ex-last">{ex.nota}</div>}
         {lastSummary && <div className="ex-last">Última ({fechaCorta(lastRec.date)}): {lastSummary}</div>}
-        {pastRec && <div className="ex-done-count">{otroHecho ? '⇄ El ' + pastRec.date + ' hiciste ' + pastRec.exercise_name : '✓ Entrenado el ' + pastRec.date}: {pastRec.sets.map(fmtSet).join(' · ')}</div>}
+        {pastRec && <div className="ex-done-count">{otroHecho ? '⇄ El ' + pastRec.date + ' hiciste ' + nombreCanon(pastRec.exercise_name) : '✓ Entrenado el ' + pastRec.date}: {pastRec.sets.map(fmtSet).join(' · ')}</div>}
         {target && target.weight != null
           ? <div className="prog target">🎯 Objetivo manual: {fmtKg(target.weight)} kg</div>
           : (prog.text && <div className={'prog '+prog.type}>{prog.text}</div>)}
@@ -979,6 +1019,7 @@ function App(){
   const [notes, setNotes] = useState(loadNotes);
   const [bodyweight, setBodyweight] = useState(loadBW);
   const [sessMeta, setSessMeta] = useState(loadSessMeta);
+  const [aliasVer, setAliasVer] = useState(0);   // PARCHE_47_NOMBRES: cambia al recibir nombres de CoachAI
   const [cambios, setCambios] = useState(loadCambios);
   const [cambioDlg, setCambioDlg] = useState(null);   // {ex, buscar}
   const [extras, setExtras] = useState(loadExtras);     // PARCHE_32_EXTRAS
@@ -1155,7 +1196,7 @@ function App(){
     const today = logDate;
     setHistory(h => {
       const nh = [...h];
-      let rec = nh.find(r => r.date===today && normName(r.exercise_name)===normName(ex.name) && r.session_key===sessionKey);
+      let rec = nh.find(r => r.date===today && canonName(r.exercise_name)===canonName(ex.name) && r.session_key===sessionKey);
       if (!rec){
         rec = { date: today, ...datosPlan(), session_key: sessionKey, exercise_name: ex.name, sets: [] };
         nh.push(rec);
@@ -1184,7 +1225,7 @@ function App(){
     const today = logDate;
     setHistory(h => {
       let nh = [...h];
-      let rec = nh.find(r => r.date === today && r.session_key === sessionKey && normName(r.exercise_name) === normName(ex.name));
+      let rec = nh.find(r => r.date === today && r.session_key === sessionKey && canonName(r.exercise_name) === canonName(ex.name));
       if (!rec){
         if (!datos) return h;
         rec = { date: today, ...datosPlan(), session_key: sessionKey, exercise_name: ex.name, tipo: 'movilidad', sets: [] };
@@ -1209,7 +1250,7 @@ function App(){
   }, [sessionKey, selWeek, effectiveDay, logDate]);
   const onMovilidadKg = useCallback((ex, kg) => {
     setHistory(h => {
-      const nh = h.map(r => (r.date === logDate && r.session_key === sessionKey && normName(r.exercise_name) === normName(ex.name))
+      const nh = h.map(r => (r.date === logDate && r.session_key === sessionKey && canonName(r.exercise_name) === canonName(ex.name))
         ? {...r, sets: r.sets.map(s => { const n = {...s}; if (kg == null) delete n.weight_kg; else n.weight_kg = kg; return n; })} : r);
       saveHist(nh);
       return nh;
@@ -1217,14 +1258,14 @@ function App(){
   }, [sessionKey, logDate]);
 
   /* --- Cambiar ejercicio (otra máquina, otra variante) --- */
-  const cambioKey = (planName) => logDate + '|' + sessionKey + '|' + normName(planName);
+  const cambioKey = (planName) => logDate + '|' + sessionKey + '|' + canonName(planName);
   const cambiarEjercicio = (planName, nuevo) => {
-    const real = nuevo && normName(nuevo) !== normName(planName) ? nuevo.trim() : null;
-    setCambios(c => { const nc = {...c}; if (real) nc[cambioKey(planName)] = real; else delete nc[cambioKey(planName)]; saveCambios(nc); return nc; });
+    const real = nuevo && canonName(nuevo) !== canonName(planName) ? nombreCanon(nuevo.trim()) : null;
+    setCambios(c => { const nc = {...c}; delete nc[claveCambio(nc, logDate + '|' + sessionKey + '|', planName)]; if (real) nc[cambioKey(planName)] = real; else delete nc[cambioKey(planName)]; saveCambios(nc); return nc; });
     // Las series ya registradas hoy pasan al ejercicio nuevo
     setHistory(h => {
       const nh = h.map(r => {
-        if (r.date !== logDate || r.session_key !== sessionKey || normName(r.ejercicio_plan || r.exercise_name) !== normName(planName)) return r;
+        if (r.date !== logDate || r.session_key !== sessionKey || canonName(r.ejercicio_plan || r.exercise_name) !== canonName(planName)) return r;
         const nr = {...r, exercise_name: real || planName};
         if (real) nr.ejercicio_plan = planName; else delete nr.ejercicio_plan;
         return nr;
@@ -1239,7 +1280,7 @@ function App(){
     const vistos = new Map();
     [...history].filter(r => r.tipo !== 'movilidad').sort((a,b)=> a.date < b.date ? 1 : -1).forEach(r => { if (!vistos.has(canonName(r.exercise_name))) vistos.set(canonName(r.exercise_name), nombreCanon(r.exercise_name)); });
     return [...vistos.values()];
-  }, [history]);
+  }, [history, aliasVer]);
 
   /* --- PARCHE_32_EXTRAS: añadir y quitar ejercicios fuera del plan --- */
   const nombresPlan = useMemo(()=>{
@@ -1248,10 +1289,10 @@ function App(){
       if ((b.kind === 'exercise' || b.kind === 'core') && !b.plio && !vistos.has(canonName(b.name))) vistos.set(canonName(b.name), nombreCanon(b.name));
     }))));
     return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es'));
-  }, [planes]);
+  }, [planes, aliasVer]);
   const extrasKey = logDate + '|' + sessionKey;
   const anadirExtra = () => {
-    const d = extraDlg, name = (d.nombre || '').trim();
+    const d = extraDlg, name = nombreCanon((d.nombre || '').trim());
     if (d.modo && d.modo !== 'fuerza'){   // PARCHE_41_MOVILIDAD: movilidad suelta o circuito
       const its = d.items || [];
       if (!its.length) return;
@@ -1285,7 +1326,7 @@ function App(){
     vibrate(40);
   };
   const quitarExtra = (ex) => {
-    const mismo = r => r.date === logDate && r.session_key === sessionKey && r.fuera_plan && normName(r.exercise_name) === normName(ex.name);
+    const mismo = r => r.date === logDate && r.session_key === sessionKey && r.fuera_plan && canonName(r.exercise_name) === canonName(ex.name);
     const n = history.filter(mismo).reduce((a, r) => a + (r.sets ? r.sets.length : 0), 0);
     if (n && !confirm('¿Quitar «' + ex.name + '» y borrar ' + (n === 1 ? 'su serie' : 'sus ' + n + ' series') + ' de este día?')) return;
     setExtras(x => {
@@ -1297,21 +1338,21 @@ function App(){
     vibrate(40);
   };
   /* --- PARCHE_40_EDITAR: quitar un ejercicio del plan, cambiar series y cancelar la sesión --- */
-  const delEjercicio = (ex) => r => r.date === logDate && r.session_key === sessionKey && !r.fuera_plan && normName(r.exercise_name) === normName(ex.name);
+  const delEjercicio = (ex) => r => r.date === logDate && r.session_key === sessionKey && !r.fuera_plan && canonName(r.exercise_name) === canonName(ex.name);
   const quitarPlan = (ex) => {
     const mismo = delEjercicio(ex);
     const n = history.filter(mismo).reduce((a, r) => a + (r.sets ? r.sets.length : 0), 0);
     if (n && !confirm('¿Quitar «' + ex.name + '» de esta sesión y borrar ' + (n === 1 ? 'su serie' : 'sus ' + n + ' series') + '?')) return;
     setQuitados(q => { const nq = {...q, [extrasKey]: [...new Set([...(q[extrasKey] || []), ex.raw])]}; saveQuitados(nq); return nq; });
     if (ex.planName && ex.planName !== ex.name)
-      setCambios(c => { const nc = {...c}; delete nc[logDate + '|' + sessionKey + '|' + normName(ex.planName)]; saveCambios(nc); return nc; });
+      setCambios(c => { const nc = {...c}; delete nc[claveCambio(nc, logDate + '|' + sessionKey + '|', ex.planName)]; saveCambios(nc); return nc; });
     if (n) setHistory(h => { const nh = h.filter(r => !mismo(r)); saveHist(nh); return nh; });
     setExpandedEx(null); setVerSesion(v => v + 1);
     vibrate(40);
   };
   // PARCHE_41_MOVILIDAD: quitar un ejercicio de movilidad (del plan o añadido) de esta sesión
   const quitarMov = (ex) => {
-    const mismo = r => r.date === logDate && r.session_key === sessionKey && r.tipo === 'movilidad' && normName(r.exercise_name) === normName(ex.name);
+    const mismo = r => r.date === logDate && r.session_key === sessionKey && r.tipo === 'movilidad' && canonName(r.exercise_name) === canonName(ex.name);
     const n = history.filter(mismo).reduce((a, r) => a + (r.sets ? r.sets.length : 0), 0);
     if (n && !confirm('¿Quitar «' + ex.name + '» de esta sesión y borrar ' + (n === 1 ? 'su vuelta' : 'sus ' + n + ' vueltas') + '?')) return;
     if (ex.extra) setExtras(x => {
@@ -1337,7 +1378,7 @@ function App(){
     const nuevo = Math.min(12, Math.max(1, ex.sets + delta));
     if (nuevo === ex.sets) return;
     const mismo = ex.extra
-      ? (r => r.date === logDate && r.session_key === sessionKey && r.fuera_plan && normName(r.exercise_name) === normName(ex.name))
+      ? (r => r.date === logDate && r.session_key === sessionKey && r.fuera_plan && canonName(r.exercise_name) === canonName(ex.name))
       : delEjercicio(ex);
     const rec = history.find(mismo);
     const quitada = delta < 0 && rec && rec.sets.some(s => s.set_num > nuevo);
@@ -1375,13 +1416,13 @@ function App(){
     const out = [];
     effectiveDay.phases.forEach(ph => parsePhase(ph).forEach(b => {
       if (b.kind === 'exercise' || b.kind === 'core'){
-        const real = cambios[logDate + '|' + sessionKey + '|' + normName(b.name)];
-        out.push({...b, planName: b.name, name: real || b.name});
-      } else out.push(b);
+        const real = cambios[claveCambio(cambios, logDate + '|' + sessionKey + '|', b.name)], pn = nombreCanon(b.name);   // PARCHE_47_NOMBRES
+        out.push({...b, planName: pn, name: real ? nombreCanon(real) : pn, alternativas: unicos((b.alternativas || []).map(nombreCanon))});
+      } else out.push(b.kind === 'movilidad' ? {...b, name: nombreCanon(b.name)} : b);
     }));
     // PARCHE_32_EXTRAS: ejercicios añadidos fuera del plan, justo después del elegido
     const lista = extras[logDate + '|' + sessionKey] || [];
-    const aBloque = e => { const pl = esPlio(e.name);   // PARCHE_37_PLIOMETRIA: pliometría sin RIR; isométricos en segundos
+    const aBloque = e0 => { const e = {...e0, name: nombreCanon(e0.name)}, pl = esPlio(e.name);   // PARCHE_37_PLIOMETRIA: pliometría sin RIR; isométricos en segundos
       return { kind: pl ? 'core' : 'exercise', plio: pl, name: e.name, planName: e.name, sets: e.sets, repsMin: e.repsMin, repsMax: e.repsMax,
         isTime: !pl && e.unidad === 'segundos', perSide: pl && plioLado(e.name) ? '/lado' : null,
         rir: null, rest: pl ? '90s' : null, restSec: 90, alternativas: [], raw: 'extra·' + e.id, extra: true, extraId: e.id }; };
@@ -1414,7 +1455,7 @@ function App(){
       const n = (b.kind === 'exercise' || b.kind === 'core') ? seriesOv[kq + '|' + b.raw] : null;
       return n ? {...b, sets: n, setsPlan: b.sets} : b;
     });
-  }, [effectiveDay, cambios, logDate, sessionKey, extras, quitados, seriesOv]);
+  }, [effectiveDay, cambios, logDate, sessionKey, extras, quitados, seriesOv, aliasVer]);
 
   const exBlocks = blocks.filter(b => b.kind==='exercise' || b.kind==='core');
   const nextExerciseName = (ex) => {
@@ -1523,6 +1564,7 @@ function App(){
   const enviarCoachAI = async (claves, manual) => {
     const lista = destinos(sync);
     if (!lista.length){ if (manual) setSyncDlg({ url: '', urlLocal: '', auto: sync.auto !== false, msg: 'Escribe primero la dirección de CoachAI.' }); return; }
+    if (manual) pedirNombres();   // PARCHE_47_NOMBRES
     if (!claves.length){ if (manual) showToast('Todo enviado a CoachAI ✓'); return; }
     if (enviandoRef.current) return;
     enviandoRef.current = true; setEnviando(true);
@@ -1555,6 +1597,66 @@ function App(){
       enviandoRef.current = false; setEnviando(false);
     }
   };
+  // PARCHE_47_NOMBRES: nombres equivalentes y correcciones (⇄ Reasignar) hechas en CoachAI
+  const aplicarNombres = (d) => {
+    if (d.alias && typeof d.alias === 'object' && !Array.isArray(d.alias)){
+      const nuevos = {...ALIAS_BASE, ...d.alias};
+      if (JSON.stringify(nuevos) !== JSON.stringify(ALIAS_NOMBRES)){
+        ALIAS_NOMBRES = nuevos; setAliasVer(v => v + 1);
+        try { localStorage.setItem(ALIAS_KEY, JSON.stringify(d.alias)); } catch(e){}
+      }
+    }
+    const deSesion = (c) => (r) => r.date === c.fecha && r.session_key === c.session_key;
+    const cs = (Array.isArray(d.correcciones) ? d.correcciones : []).map(c => {
+      if (!c || !c.a || esPlio(c.a) || esMov(c.a)) return null;
+      const ses = history.filter(deSesion(c)), r = ses.find(x => canonName(x.exercise_name) === canonName(c.registrado));
+      if (!r || r.tipo || ses.some(x => canonName(x.exercise_name) === canonName(c.a))) return null;
+      return {...c, r, plan: r.fuera_plan ? null : (r.ejercicio_plan || r.exercise_name) };
+    }).filter(Boolean);
+    if (!cs.length) return;
+    setHistory(h => {
+      const nh = h.map(r => {
+        const c = cs.find(c => deSesion(c)(r) && r.exercise_name === c.r.exercise_name);
+        if (!c) return r;
+        const nr = {...r, exercise_name: c.a};
+        if (c.plan){ if (canonName(c.plan) === canonName(c.a)) delete nr.ejercicio_plan; else nr.ejercicio_plan = c.plan; }
+        return nr;
+      });
+      saveHist(nh); return nh;
+    });
+    setCambios(v => {
+      const nc = {...v};
+      cs.filter(c => c.plan).forEach(c => { const pref = c.fecha + '|' + c.session_key + '|';
+        delete nc[claveCambio(nc, pref, c.plan)]; if (canonName(c.plan) !== canonName(c.a)) nc[pref + canonName(c.plan)] = c.a; });
+      saveCambios(nc); return nc;
+    });
+    setExtras(x => {
+      const nx = {...x};
+      cs.filter(c => !c.plan).forEach(c => { const k = c.fecha + '|' + c.session_key;
+        if (nx[k]) nx[k] = nx[k].map(e => e.name && canonName(e.name) === canonName(c.r.exercise_name) ? {...e, name: c.a} : e); });
+      saveExtras(nx); return nx;
+    });
+    showToast(cs.length === 1 ? 'Corregido como en CoachAI: ' + cs[0].a + ' (' + fechaCorta(cs[0].fecha) + ')' : cs.length + ' ejercicios corregidos como en CoachAI');
+  };
+  const aplicarRef = useRef(null); aplicarRef.current = aplicarNombres;
+  const nombresTs = useRef(0);
+  const pedirNombres = async () => {
+    if (Date.now() - nombresTs.current < 60000) return;
+    nombresTs.current = Date.now();
+    for (const d of destinos(sync)){
+      const t = conTiempo(d.local ? 8000 : 15000);
+      try {
+        const r = await pedirA(d, '/api/fuerza/nombres', { signal: t.signal, cache: 'no-store' });
+        if (r.ok) aplicarRef.current(await r.json());
+        return;   // un CoachAI sin el parche 46 da 404: se sigue como hasta ahora
+      } catch(e){} finally { t.fin(); }
+    }
+  };
+  useEffect(()=>{
+    if (sync.auto === false || !destinos(sync).length || !navigator.onLine) return;
+    const id = setTimeout(pedirNombres, 1500);
+    return () => clearTimeout(id);
+  }, [sync.auto, sync.url, sync.urlLocal, reintento]);
   const clavesPend = pendientes.join(',');
   useEffect(()=>{   // envío automático, con un pequeño margen por si sigues editando
     if (sync.auto === false || !destinos(sync).length || !pendientes.length || !navigator.onLine) return;
@@ -1629,7 +1731,7 @@ function App(){
     let added = 0, updated = 0;
     incoming.forEach(rec => {
       if (!rec || !rec.date || !rec.exercise_name || !Array.isArray(rec.sets)) return;
-      const idx = out.findIndex(r => r.date===rec.date && normName(r.exercise_name)===normName(rec.exercise_name) && (r.session_key||'')===(rec.session_key||''));
+      const idx = out.findIndex(r => r.date===rec.date && canonName(r.exercise_name)===canonName(rec.exercise_name) && (r.session_key||'')===(rec.session_key||''));
       if (idx >= 0){ out[idx] = rec; updated++; } else { out.push(rec); added++; }
     });
     return { out, added, updated };
