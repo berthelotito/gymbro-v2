@@ -61,6 +61,11 @@ input{font-family:"DM Mono",monospace;}
 .banner.deload{background:rgba(239,68,68,.10);border-color:rgba(239,68,68,.4);color:#fca5a5;}
 .banner.hsr{background:rgba(168,85,247,.10);border-color:rgba(168,85,247,.4);color:#d8b4fe;}
 .banner.bridge{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.4);color:#fcd34d;}
+/* PARCHE_44_PLANES */
+.banner.fuera{background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.45);color:#93c5fd;}
+.elige-sec{font-family:"Barlow Condensed",sans-serif;font-size:16px;font-weight:700;color:var(--dim);margin:18px 0 6px;}
+.elige-btn{display:flex;width:100%;min-height:52px;align-items:center;justify-content:space-between;gap:10px;text-align:left;margin-top:8px;padding:10px 14px;border-radius:12px;background:var(--bg-card);color:var(--text);border:1px solid var(--border2);font-size:15px;}
+.elige-btn small{color:var(--dim);font-size:12.5px;white-space:nowrap;}
 .banner.elbow{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.35);color:#86efac;}
 
 /* ------- Info blocks ------- */
@@ -230,9 +235,38 @@ const {useState, useEffect, useRef, useMemo, useCallback} = React;
 // una vez para migrar; la v1 sigue funcionando con sus datos intactos.
 const PLAN_KEY = 'gb2_plan';
 const HIST_KEY = 'gb2_history';
-const loadPlan = () => { try { return JSON.parse(localStorage.getItem(PLAN_KEY)) || null; } catch(e){ return null; } };
-const savePlan = (p) => localStorage.setItem(PLAN_KEY, JSON.stringify(p));
-const clearPlan = () => localStorage.removeItem(PLAN_KEY);
+// PARCHE_44_PLANES: plan actual, próximo (aún no ha empezado) y anterior. Cada fecha se
+// resuelve contra el plan que la contiene; si ninguno, está «entre planes».
+const PLAN_KEYS = { prev: 'gb2_plan_prev', act: PLAN_KEY, next: 'gb2_plan_next' };
+const isoDia = (d) => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const masDias = (iso, n) => { const [y,m,d] = iso.split('-').map(Number); return isoDia(new Date(y, m-1, d+n)); };
+const fechaCorta = (iso) => { const [y,m,d] = iso.split('-').map(Number); const f = new Date(y, m-1, d);
+  return ['dom','lun','mar','mié','jue','vie','sáb'][f.getDay()]+' '+d+' '+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][m-1]; };
+const lunesPlan = (p) => p && p.plan_start ? isoDia(firstMondayOf(p)) : null;
+const finPlan = (p) => {   // día siguiente al último del plan
+  const ini = lunesPlan(p); if (!ini) return null;
+  const fin = masDias(ini, 7 * Math.max(0, ...(p.weeks || []).map((w, i) => w.week_num || i + 1)));
+  return /^\d{4}-\d{2}-\d{2}$/.test(p.plan_end || '') && p.plan_end >= ini && p.plan_end < fin ? masDias(p.plan_end, 1) : fin;
+};
+const ordenaPlanes = (lista, hoy) => {
+  const por = new Map(); lista.filter(Boolean).forEach(p => por.set(lunesPlan(p) || '', p));   // mismo inicio: vale el último
+  const ps = [...por.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const hechos = ps.filter(([l]) => l <= hoy).map(x => x[1]), futuros = ps.filter(([l]) => l > hoy).map(x => x[1]);
+  return { prev: hechos[hechos.length-2] || null, act: hechos[hechos.length-1] || null, next: futuros[0] || null };
+};
+const guardaPlanes = (ps) => Object.entries(PLAN_KEYS).forEach(([k, clave]) => { if (!ps[k]) localStorage.removeItem(clave); });
+const savePlanes = (ps) => { guardaPlanes(ps); Object.entries(PLAN_KEYS).forEach(([k, clave]) => { if (ps[k]) localStorage.setItem(clave, JSON.stringify(ps[k])); }); };
+const loadPlanes = () => {
+  const lee = (k) => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch(e){ return null; } };
+  const g = { prev: lee(PLAN_KEYS.prev), act: lee(PLAN_KEYS.act), next: lee(PLAN_KEYS.next) };
+  const ps = ordenaPlanes([g.prev, g.act, g.next], isoDia(new Date()));
+  if (ps.act !== g.act || ps.next !== g.next || ps.prev !== g.prev) try { savePlanes(ps); } catch(e){}   // el próximo ya ha empezado
+  return ps;
+};
+const planDeFecha = (ps, iso) => [ps.next, ps.act, ps.prev].find(p => p && lunesPlan(p) <= iso && iso < finPlan(p)) || null;
+const PLAN_LIBRE = { weeks: [{ week_num: 0, days: [{ day: 0, type: 'strength', label: 'Sesión libre', phases: [] }] }] };
+const PLAN_ENTRE = { weeks: [{ week_num: 0, days: [{ day: 0, type: 'entre', label: 'Entre planes' }] }] };
+const nomPlantilla = (s) => normName(String(s || '').replace(/\s*·\s*M\d+\s*$/i, ''));
 const loadHist = () => { try { return JSON.parse(localStorage.getItem(HIST_KEY)) || []; } catch(e){ return []; } };
 const saveHist = (h) => localStorage.setItem(HIST_KEY, JSON.stringify(h));
 const TARGET_KEY = 'gb2_targets';
@@ -570,8 +604,7 @@ function UploadScreen({onLoaded, error, setError}){
         const json = JSON.parse(reader.result);
         if (!json.weeks || !Array.isArray(json.weeks) || !json.plan_start)
           throw new Error('El JSON no tiene la estructura esperada (faltan "weeks" o "plan_start").');
-        savePlan(json);
-        onLoaded(json);
+        onLoaded(json);   // PARCHE_44_PLANES: lo guarda y lo coloca la app
       } catch(err){ setError(err.message || 'JSON inválido'); }
     };
     reader.readAsText(f);
@@ -728,7 +761,7 @@ function MovilidadCard({items, history, sessionKey, logDate, soloMovilidad, onMa
   );
 }
 
-function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded, onToggle, target, onSetTarget, bwKg, onNoBW, cardId, logDate, onCambiar, inicioPlan, onAnadir, onQuitar, onSeries}){
+function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded, onToggle, target, onSetTarget, bwKg, onNoBW, cardId, logDate, onCambiar, deEsta, onAnadir, onQuitar, onSeries}){
   const today = logDate;   // fecha con la que se registra (por defecto hoy, editable)
   const lastRec = useMemo(()=>lastSessionFor(history, ex.name, today), [history, ex.name, today]);
   const prog = useMemo(()=>progression(ex, lastRec, dayCtx), [ex, lastRec, dayCtx]);
@@ -746,13 +779,13 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
   // Registro histórico de ESTA sesión del plan (otra fecha): para revisar semanas ya entrenadas
   const pastRec = useMemo(()=>{
     const recs = history.filter(r =>
-      r.session_key === sessionKey && normName(r.ejercicio_plan || r.exercise_name) === normName(ex.planName || ex.name) && r.date !== today
-      && (!inicioPlan || r.date >= inicioPlan)
+      deEsta(r) && normName(r.ejercicio_plan || r.exercise_name) === normName(ex.planName || ex.name) && r.date !== today
     );
     if (!recs.length) return null;
     recs.sort((a,b) => a.date < b.date ? 1 : -1);
     return recs[0];
-  }, [history, ex.name, sessionKey, today, inicioPlan]);
+  }, [history, ex.name, sessionKey, today, deEsta]);
+  const otroHecho = pastRec && canonName(pastRec.exercise_name) !== canonName(ex.name);   // PARCHE_44_PLANES: otro ejercicio en este hueco
 
   const fmtSet = (s) => (s.pc ? 'PC ' : '') + (s.weight_kg != null ? fmtKg(s.weight_kg)+'kg×' : '') + s.reps + (isTime?'s':'') + (s.rir != null ? '@R'+s.rir : '');
 
@@ -877,8 +910,8 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
         {ex.extra && <div className="cambio-tag">＋ Fuera de plan</div>}
         {ex.plio && <div className="cambio-tag" style={{color:'var(--purple)'}}>⚡ Pliometría{ex.intensidad ? ' ' + ex.intensidad : ''} · sin RIR</div>}
         {ex.nota && <div className="ex-last">{ex.nota}</div>}
-        {lastSummary && <div className="ex-last">Última: {lastSummary}</div>}
-        {pastRec && <div className="ex-done-count">✓ Entrenado el {pastRec.date}: {pastRec.sets.map(fmtSet).join(' · ')}</div>}
+        {lastSummary && <div className="ex-last">Última ({fechaCorta(lastRec.date)}): {lastSummary}</div>}
+        {pastRec && <div className="ex-done-count">{otroHecho ? '⇄ El ' + pastRec.date + ' hiciste ' + pastRec.exercise_name : '✓ Entrenado el ' + pastRec.date}: {pastRec.sets.map(fmtSet).join(' · ')}</div>}
         {target && target.weight != null
           ? <div className="prog target">🎯 Objetivo manual: {fmtKg(target.weight)} kg</div>
           : (prog.text && <div className={'prog '+prog.type}>{prog.text}</div>)}
@@ -932,7 +965,14 @@ function ExerciseCard({ex, num, dayCtx, history, sessionKey, onSetDone, expanded
 }
 
 function App(){
-  const [plan, setPlan] = useState(loadPlan);
+  // PARCHE_44_PLANES: cual = 'act' | 'next' | 'prev' | 'libre' | 'entre' (elegir sesión)
+  const [planes, setPlanes] = useState(loadPlanes);
+  const [cual, setCual] = useState(null);
+  const [hoyVisto, setHoyVisto] = useState(isoDia(new Date()));
+  const planFileRef = useRef();
+  const hayPlanes = !!(planes.act || planes.next || planes.prev);
+  const plan = !hayPlanes ? null : cual === 'libre' ? PLAN_LIBRE : cual === 'entre' ? PLAN_ENTRE
+    : planes[cual] || planes.act || planes.next || planes.prev;
   const [error, setError] = useState(null);
   const [history, setHistory] = useState(loadHist);
   const [targets, setTargets] = useState(loadTargets);
@@ -1003,9 +1043,14 @@ function App(){
 
   const weeks = plan ? plan.weeks : [];
   const now = new Date();
-  const currentWeekNum = plan ? Math.min(Math.max(planWeek(plan, now),1), (weeks[weeks.length-1]||{}).week_num || 1) : 1;
+  const planHoy = planDeFecha(planes, todayStr());   // PARCHE_44_PLANES
+  const currentWeekNum = plan && plan === planHoy ? planWeek(plan, now) : null;
   // PARCHE_20_PLAN_NUEVO: una sesión solo cuenta como hecha en ESTE plan si es de su inicio en adelante
-  const inicioPlan = plan && plan.plan_start ? (d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(firstMondayOf(plan)) : null;
+  const inicioPlan = lunesPlan(plan);
+  // …y hasta que empieza el siguiente; las hechas fuera de plan llevan su propia plantilla
+  const siguienteInicio = inicioPlan ? [planes.prev, planes.act, planes.next].map(lunesPlan).filter(l => l && l > inicioPlan).sort()[0] || null : null;
+  const enVista = useCallback((r) => !!r.plantilla || ((!inicioPlan || r.date >= inicioPlan) && (!siguienteInicio || r.date < siguienteInicio)),
+    [inicioPlan, siguienteInicio]);
   const todayDayIdx = jsonDay(now);
 
   const [selWeek, setSelWeek] = useState(null);   // week_num
@@ -1015,13 +1060,33 @@ function App(){
   const timerRef = useRef(null);
 
   // Inicializar vista: hoy
+  // PARCHE_44_PLANES: la de hoy; entre planes, la sesión que tengas empezada hoy o elegir
+  const verPlantilla = (c, wn, dia) => { setCual(c); setSelWeek(wn); setSelDay(dia); setExpandedEx(null); };
   useEffect(()=>{
-    if (!plan) return;
-    if (selWeek == null){
-      setSelWeek(currentWeekNum);
-      setSelDay(todayDayIdx);
+    if (!hayPlanes || cual != null) return;
+    const hoy = todayStr(), ph = planDeFecha(planes, hoy);
+    const deHoy = history.filter(r => r.date === hoy && r.sets && r.sets.length), rec = deHoy[deHoy.length-1];
+    const donde = (lunes) => ['act', 'next', 'prev'].find(k => planes[k] && lunesPlan(planes[k]) === lunes);
+    if (rec && (rec.plantilla || !ph)){
+      const pl = rec.plantilla || { plan: lunesPlan(planes.act), clave: rec.session_key };
+      const c = pl.plan && donde(pl.plan), [wn, dia] = String(pl.clave || '').split('-').map(Number);
+      if (rec.plantilla && !pl.plan){ verPlantilla('libre', 0, 0); return; }
+      if (c && planes[c].weeks.some(w => w.week_num === wn)){ verPlantilla(c, wn, dia); return; }
     }
-  }, [plan]);
+    if (ph) verPlantilla(donde(lunesPlan(ph)), planWeek(ph, new Date()), jsonDay(new Date()));
+    else verPlantilla('entre', 0, 0);
+  }, [planes, cual]);
+  useEffect(()=>{   // app abierta de un día para otro: recolocar los planes (no a mitad de una sesión)
+    const alVolver = () => {
+      const hoy = todayStr();
+      if (document.visibilityState !== 'visible' || hoy === hoyVisto) return;
+      const ts = history.flatMap(r => (r.sets || []).map(s => s.ts)).filter(Boolean).sort().pop();
+      if (ts && Date.now() - new Date(ts).getTime() < 4 * 3600 * 1000) return;
+      setHoyVisto(hoy); setPlanes(loadPlanes()); setCual(null); setSelWeek(null); setLogDate(hoy);
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+  }, [hoyVisto, history]);
 
   const week = weeks.find(w => w.week_num === selWeek) || null;
   const strengthDays = week ? week.days.filter(diaConEjercicios) : [];   // fuerza o con movilidad
@@ -1036,8 +1101,31 @@ function App(){
     bridge: !!week.is_bridge_week
   } : {is_deload:false, hsr:false, bridge:false};
 
-  const sessionKey = selWeek+'-'+ (effectiveDay ? effectiveDay.day : 0);
-  useEffect(()=>{ setLogDate(todayStr()); }, [sessionKey]);   // al cambiar de día/semana, volver a hoy
+  // PARCHE_44_PLANES: si la fecha del registro no es del plan de la plantilla, la sesión no lleva
+  // semana ni día: clave propia y la plantilla elegida. Las ya registradas conservan su clave.
+  const claveBase = selWeek+'-'+ (effectiveDay ? effectiveDay.day : 0);
+  const planFecha = planDeFecha(planes, logDate);
+  const claveAntigua = !planFecha && inicioPlan && logDate >= inicioPlan && (!siguienteInicio || logDate < siguienteInicio)
+    && history.some(r => r.date === logDate && r.session_key === claveBase && !r.plantilla);
+  const conPlantilla = cual === 'libre' || (cual !== 'entre' && planFecha !== plan && !claveAntigua);
+  const sessionKey = cual === 'entre' ? 'entre' : !conPlantilla ? claveBase
+    : 'fp:' + (cual === 'libre' ? 'libre' : inicioPlan + ':' + claveBase);
+  const deEsta = useCallback((r) => (r.session_key === sessionKey || (cual !== 'libre' && r.session_key === claveBase)) && enVista(r), [sessionKey, claveBase, cual, enVista]);
+  const datosPlan = () => !conPlantilla ? { week_num: selWeek, day: effectiveDay.day } : { week_num: null, day: null, fuera_de_plan: !planFecha,
+    plantilla: cual === 'libre' ? { plan: null, clave: null, nombre: 'Sesión libre' } : { plan: inicioPlan, clave: claveBase, nombre: effectiveDay.label || 'Entreno' } };
+  useEffect(()=>{ setLogDate(todayStr()); }, [cual, claveBase]);   // al cambiar de día/semana, volver a hoy
+  // Nombre de la sesión de un registro, en su propio plan
+  const etiquetaDe = (r) => {
+    if (r.plantilla) return r.plantilla.nombre || 'entreno';
+    const p = planDeFecha(planes, r.date) || [planes.act, planes.prev].find(x => x && lunesPlan(x) <= r.date);
+    const w = p ? p.weeks.find(x => x.week_num === r.week_num) : null, d = w ? w.days.find(x => x.day === r.day) : null;
+    return d && d.label ? d.label : 'entreno';
+  };
+  const ultimaPlantilla = useMemo(()=>{
+    if (!effectiveDay || !effectiveDay.label || cual === 'libre' || cual === 'entre') return null;
+    const n = nomPlantilla(effectiveDay.label);
+    return history.filter(r => r.date < logDate && r.sets && r.sets.length && nomPlantilla(etiquetaDe(r)) === n).map(r => r.date).sort().pop() || null;
+  }, [history, planes, cual, selWeek, selDay, logDate]);
 
   /* --- Timer --- */
   useEffect(()=>{
@@ -1069,7 +1157,7 @@ function App(){
       const nh = [...h];
       let rec = nh.find(r => r.date===today && normName(r.exercise_name)===normName(ex.name) && r.session_key===sessionKey);
       if (!rec){
-        rec = { date: today, week_num: selWeek, day: effectiveDay.day, session_key: sessionKey, exercise_name: ex.name, sets: [] };
+        rec = { date: today, ...datosPlan(), session_key: sessionKey, exercise_name: ex.name, sets: [] };
         nh.push(rec);
       }
       if (ex.planName && ex.planName !== ex.name) rec.ejercicio_plan = ex.planName; else delete rec.ejercicio_plan;
@@ -1099,7 +1187,7 @@ function App(){
       let rec = nh.find(r => r.date === today && r.session_key === sessionKey && normName(r.exercise_name) === normName(ex.name));
       if (!rec){
         if (!datos) return h;
-        rec = { date: today, week_num: selWeek, day: effectiveDay.day, session_key: sessionKey, exercise_name: ex.name, tipo: 'movilidad', sets: [] };
+        rec = { date: today, ...datosPlan(), session_key: sessionKey, exercise_name: ex.name, tipo: 'movilidad', sets: [] };
         if (ex.bloque) rec.bloque = ex.bloque;
         if (ex.extra) rec.fuera_plan = true;   // PARCHE_41_MOVILIDAD
         if (ex.isTime) rec.unidad = 'segundos';
@@ -1156,11 +1244,11 @@ function App(){
   /* --- PARCHE_32_EXTRAS: añadir y quitar ejercicios fuera del plan --- */
   const nombresPlan = useMemo(()=>{
     const vistos = new Map();
-    (weeks || []).forEach(w => (w.days || []).forEach(d => (d.phases || []).forEach(ph => parsePhase(ph).forEach(b => {
+    [planes.act, planes.next, planes.prev].filter(Boolean).flatMap(p => p.weeks || []).forEach(w => (w.days || []).forEach(d => (d.phases || []).forEach(ph => parsePhase(ph).forEach(b => {
       if ((b.kind === 'exercise' || b.kind === 'core') && !b.plio && !vistos.has(canonName(b.name))) vistos.set(canonName(b.name), nombreCanon(b.name));
     }))));
     return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'es'));
-  }, [weeks]);
+  }, [planes]);
   const extrasKey = logDate + '|' + sessionKey;
   const anadirExtra = () => {
     const d = extraDlg, name = (d.nombre || '').trim();
@@ -1366,10 +1454,12 @@ function App(){
     setSelDay(strengthDays[i].day);
     setExpandedEx(null);
   };
-  const changeWeek = (wn) => {
-    setSelWeek(wn);
-    const w = weeks.find(x=>x.week_num===wn);
-    if (wn === currentWeekNum){ setSelDay(todayDayIdx); }
+  const changeWeek = (valor) => {   // PARCHE_44_PLANES: «plan|semana»
+    const c = valor.split('|')[0], wn = parseInt(valor.split('|')[1], 10);
+    if (c === 'entre' || c === 'libre'){ verPlantilla(c, 0, 0); return; }
+    setCual(c); setSelWeek(wn);
+    const w = planes[c].weeks.find(x=>x.week_num===wn);
+    if (planes[c] === planHoy && wn === planWeek(planHoy, now)){ setSelDay(todayDayIdx); }
     else {
       const sd = w ? w.days.find(d=>d.type==='strength') : null;
       setSelDay(sd ? sd.day : 0);
@@ -1397,11 +1487,6 @@ function App(){
     showToast('Historial completo exportado');
     setMenuOpen(false);
   };
-  const dayLabelFor = (weekNum, dayIdx) => {
-    const w = weeks.find(x=>x.week_num===weekNum);
-    const d = w ? w.days.find(x=>x.day===dayIdx) : null;
-    return d && d.label ? d.label : 'entreno';
-  };
   const sessionPayload = (date, recs) => {
     const sk = recs[0] ? recs[0].session_key : null;
     const meta = sessMeta[metaKey(date, sk)] || null;
@@ -1411,7 +1496,8 @@ function App(){
     fecha: date,
     semana: recs[0] ? recs[0].week_num : null,
     session_key: sk,
-    entreno: recs[0] ? dayLabelFor(recs[0].week_num, recs[0].day) : null,
+    entreno: recs[0] ? etiquetaDe(recs[0]) : null,
+    ...(recs[0] && recs[0].plantilla ? { fuera_de_plan: !!recs[0].fuera_de_plan, plantilla: recs[0].plantilla } : {}),   // PARCHE_44_PLANES
     finalizada: !!meta,
     inicio: retro ? null : (ts[0] || null),
     fin: retro || !meta ? null : (meta.fin || meta.finished_at),
@@ -1507,14 +1593,14 @@ function App(){
     const ultimo = [...history].sort((a,b)=> (a.date+(a.sets[0]&&a.sets[0].ts||'')) < (b.date+(b.sets[0]&&b.sets[0].ts||'')) ? 1 : -1)[0];
     const lastDate = ultimo.date;
     const recs = history.filter(r => r.date === lastDate && r.session_key === ultimo.session_key);
-    const label = recs[0] ? dayLabelFor(recs[0].week_num, recs[0].day) : 'entreno';
+    const label = recs[0] ? etiquetaDe(recs[0]) : 'entreno';
     downloadJSON({ formato:'gym_tracker_sesion', ...sessionPayload(lastDate, recs) },
       slugify(label)+'_'+shortDate(lastDate)+'.json');
     showToast('Sesión "'+label+'" exportada');
     setMenuOpen(false);
   };
   const exportWeek = () => {
-    const recs = history.filter(r => r.week_num === selWeek && (!inicioPlan || r.date >= inicioPlan));
+    const recs = history.filter(r => !r.plantilla && r.week_num === selWeek && enVista(r));
     if (!recs.length){ showToast('Sin registros en la semana '+selWeek); setMenuOpen(false); return; }
     const claves = [...new Set(recs.map(r=>r.date+'|'+r.session_key))].sort();
     downloadJSON({
@@ -1595,16 +1681,41 @@ function App(){
     e.target.value = '';
   };
   const deletePlan = () => {
-    if (confirm('¿Borrar el plan cargado? Tu historial de series NO se borra.')){
-      clearPlan();
-      setPlan(null);
-      setSelWeek(null); setSelDay(null);
+    if (!inicioPlan){ showToast('Abre primero el plan que quieras borrar'); setMenuOpen(false); return; }   // PARCHE_44_PLANES
+    if (confirm('¿Borrar el ' + (cual === 'next' ? 'próximo plan' : cual === 'prev' ? 'plan anterior' : 'plan cargado') + ' (empieza el ' + fechaCorta(inicioPlan) + ')? Tu historial de series NO se borra.')){
+      const ps = ordenaPlanes([planes.prev, planes.act, planes.next].filter(p => p !== plan), todayStr());
+      savePlanes(ps); setPlanes(ps);
+      setCual(null); setSelWeek(null); setSelDay(null);
       setMenuOpen(false);
     }
   };
+  const anadirPlan = (p) => {
+    if (!lunesPlan(p) || !p.weeks.length || /NaN/.test(lunesPlan(p))){ const m = 'El plan no tiene una fecha de inicio (plan_start) válida.'; setError(m); showToast('❌ ' + m); return; }
+    const hoy = todayStr(), futuro = lunesPlan(p) > hoy;
+    let ps = ordenaPlanes([planes.prev, planes.act, futuro ? null : planes.next, p], hoy);
+    try { savePlanes(ps); }
+    catch(e){   // sin sitio: se prescinde del plan anterior
+      ps = {...ps, prev: null};
+      try { savePlanes(ps); } catch(e2){ savePlanes(planes); showToast('❌ No hay sitio en el móvil para guardar el plan'); return; }
+    }
+    setPlanes(ps); setError(null);
+    if (!futuro || !hayPlanes){ setCual(null); setSelWeek(null); setSelDay(null); }
+    showToast(futuro ? 'Próximo plan cargado: empieza el ' + fechaCorta(lunesPlan(p)) : 'Plan cargado');
+  };
+  const cargarPlan = (e) => {
+    const f = e.target.files[0]; e.target.value = ''; setMenuOpen(false);
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let p = null; try { p = JSON.parse(reader.result); } catch(err){}
+      if (!p || !Array.isArray(p.weeks) || !p.plan_start){ showToast('❌ No es un plan: faltan «weeks» o «plan_start»'); return; }
+      anadirPlan(p);
+    };
+    reader.readAsText(f);
+  };
   const showToast = (msg) => { setToast(msg); setTimeout(()=>setToast(null), 2500); };
 
-  if (!plan) return <UploadScreen onLoaded={(p)=>{setPlan(p); setError(null);}} error={error} setError={setError}/>;
+  if (!plan) return <UploadScreen onLoaded={anadirPlan} error={error} setError={setError}/>;
   if (!week || !effectiveDay) return null;
 
   /* --- Etiquetas semana --- */
@@ -1619,6 +1730,12 @@ function App(){
   };
 
   const isToday = selWeek === currentWeekNum && effectiveDay.day === todayDayIdx;
+  // PARCHE_44_PLANES: grupos del selector y plantillas para elegir entre planes
+  const grupos = [['act', planes.act === planHoy ? 'Plan actual' : 'Plan terminado'], ['next', planes.next ? 'Próximo plan · desde el ' + fechaCorta(lunesPlan(planes.next)) : ''], ['prev', 'Plan anterior']]
+    .filter(([k]) => planes[k]);
+  const paraElegir = [['next', 'Del próximo plan · semana 1', planes.next && planes.next.weeks[0]],
+    ['act', 'Del plan terminado · última semana', planes.act && planes.act.weeks[planes.act.weeks.length-1]]].filter(x => x[2])
+    .map(([k, t, w]) => [k, t, w, (w.days || []).filter(diaConEjercicios)]).filter(x => x[3].length);
   const hasTriceps = exBlocks.some(b => /tríceps|triceps/i.test(b.name)) || blocks.some(b => b.kind==='proto');
   const restLabels = { rest:'Descanso', mobility:'Movilidad', easy_run:'Rodaje suave' };
 
@@ -1629,12 +1746,14 @@ function App(){
       <div className="header">
         <div className="header-row">
           <button className="icon-btn" title="Borrar plan" onClick={deletePlan}>🗑️</button>
-          <select className="week-select" value={selWeek} onChange={e=>changeWeek(parseInt(e.target.value,10))}>
-            {weeks.map(w => (
-              <option key={w.week_num} value={w.week_num}>
-                {weekLabel(w)}{w.week_num===currentWeekNum ? ' ● actual' : ''}
+          <select className="week-select" value={cual + '|' + selWeek} onChange={e=>changeWeek(e.target.value)}>
+            {(!planHoy || cual === 'entre') && <option value="entre|0">Entre planes · elegir sesión</option>}
+            {grupos.map(([k, t]) => <optgroup key={k} label={t}>{planes[k].weeks.map(w => (
+              <option key={w.week_num} value={k + '|' + w.week_num}>
+                {k === 'next' ? 'Próximo · ' : k === 'prev' ? 'Anterior · ' : ''}{weekLabel(w)}{planes[k] === planHoy && w.week_num === planWeek(planHoy, now) ? ' ● actual' : ''}
               </option>
-            ))}
+            ))}</optgroup>)}
+            <option value="libre|0">Sesión libre (sin plantilla)</option>
           </select>
           <button className="icon-btn" title="Menú" style={{position:'relative'}} onClick={()=>setMenuOpen(m=>!m)}>⋮
             {hayDestino && pendientes.length > 0 && <span className="menu-badge">{pendientes.length}</span>}</button>
@@ -1650,25 +1769,29 @@ function App(){
             <button onClick={abrirSync}>⚙ Conexión con CoachAI</button>
             <button onClick={exportHistory}>⬇ Exportar todo el historial</button>
             <button onClick={()=>importRef.current.click()}>⬆ Importar progreso</button>
+            <button onClick={()=>planFileRef.current.click()}>📄 Cargar otro plan (nuevo o próximo)</button>
             <button className="danger" onClick={deletePlan}>🗑️ Borrar plan</button>
           </div>
         )}
         <input ref={importRef} type="file" accept=".json" style={{display:'none'}} onChange={importHistory}/>
+        <input ref={planFileRef} id="plan-file" type="file" accept=".json,application/json" style={{display:'none'}} onChange={cargarPlan}/>
       </div>
 
       <div className="day-wrap" onClick={()=>menuOpen && setMenuOpen(false)}>
         <div className="day-title">{effectiveDay.label || (restLabels[effectiveDay.type] || 'Hoy')}</div>
         <div className="day-meta">
-          {DAY_NAMES[effectiveDay.day]}{isToday ? ' · hoy' : ''}
+          {cual === 'entre' ? (planes.next ? 'El próximo plan empieza el ' + fechaCorta(lunesPlan(planes.next)) : 'Hoy no hay plan')
+            : cual === 'libre' ? 'Añade tú los ejercicios' : conPlantilla ? 'Plantilla' : DAY_NAMES[effectiveDay.day] + (isToday ? ' · hoy' : '')}
           {effectiveDay.duration ? ' · ⏱ '+effectiveDay.duration : ''}
           {week.volume_progression && week.volume_progression.note ? ' · '+week.volume_progression.note : ''}
           {(() => {
-            const rec = history.find(r => r.session_key === sessionKey && (!inicioPlan || r.date >= inicioPlan));
-            return rec ? <span style={{color:'var(--green)'}}> · ✓ entrenado el {rec.date}</span> : null;
+            const rec = cual !== 'libre' && [...history].reverse().find(deEsta);
+            return rec ? <span style={{color:'var(--green)'}}> · ✓ entrenado el {rec.date}</span>
+              : ultimaPlantilla ? ' · última vez: ' + fechaCorta(ultimaPlantilla) : null;   // PARCHE_44_PLANES
           })()}
         </div>
 
-        <div className="day-nav">
+        <div className="day-nav" style={cual === 'entre' || cual === 'libre' ? {display:'none'} : null}>
           <button className="nav-btn" disabled={strengthIdx <= 0 && strengthIdx !== -1} onClick={()=>goStrength(-1)}>←</button>
           <div className="dots">
             {strengthDays.map((d,i)=>(<div key={d.day} className={'dot'+(i===strengthIdx?' active':'')}></div>))}
@@ -1685,7 +1808,17 @@ function App(){
           </div>
         )}
 
-        {!diaConEjercicios(effectiveDay) ? (
+        {cual === 'entre' ? (   /* PARCHE_44_PLANES */
+          <div>
+            <div className="banner fuera"><b>HOY NO ES DÍA DE NINGÚN PLAN</b>Elige qué sesión vas a hacer. Se guarda con su fecha, fuera de plan. En el selector de arriba tienes todas las semanas.</div>
+            {paraElegir.map(([k, t, w, dias]) => <React.Fragment key={k}>
+              <div className="elige-sec">{t}</div>
+              {dias.map(d => <button key={d.day} className="elige-btn" onClick={()=>verPlantilla(k, w.week_num, d.day)}><span>{d.label}</span><small>{d.duration || ''}</small></button>)}
+            </React.Fragment>)}
+            <div className="elige-sec">Sin plantilla</div>
+            <button className="elige-btn" onClick={()=>verPlantilla('libre', 0, 0)}><span>Sesión libre</span><small>añades tú los ejercicios</small></button>
+          </div>
+        ) : !diaConEjercicios(effectiveDay) ? (
           <div className="restday">
             <div className="rd-emoji">{effectiveDay.type==='easy_run' ? '🏃' : effectiveDay.type==='mobility' ? '🧘' : '😴'}</div>
             <div className="rd-label">Hoy: {effectiveDay.label || restLabels[effectiveDay.type] || 'Descanso'}</div>
@@ -1694,6 +1827,8 @@ function App(){
           </div>
         ) : (
           <div>
+            {conPlantilla && <div className="banner fuera"><b>{!planFecha ? 'FUERA DE PLAN' : cual === 'libre' ? 'SESIÓN LIBRE' : cual === 'next' ? 'PRÓXIMO PLAN' : 'PLANTILLA DE OTRO PLAN'}</b>
+              {cual === 'next' ? 'El plan empieza el ' + fechaCorta(inicioPlan) + '. ' : ''}Lo que registres se guarda el {fechaCorta(logDate)}, sin semana del plan.</div>}
             {dayCtx.is_deload && <div className="banner deload"><b>SEMANA DE DELOAD</b>−42% volumen · RIR 3 en todo · sin fallo</div>}
             {dayCtx.hsr && <div className="banner hsr"><b>SESIÓN HSR</b>Sentadilla y PM con tempo 3-0-3 al 75-80%</div>}
             {dayCtx.bridge && <div className="banner bridge"><b>SEMANA PUENTE</b>Equipamiento limitado · Gomas + TRX · RIR 2-3</div>}
@@ -1750,7 +1885,7 @@ function App(){
               const id = sessionKey+'-'+i;
               return (<React.Fragment key={id + '·' + verSesion}>
                 {i === blocks.findIndex(esInicio) && botonInicio()}   {/* PARCHE_35_INICIO + PARCHE_41_MOVILIDAD */}
-                <ExerciseCard ex={b} num={exNum} dayCtx={dayCtx} inicioPlan={inicioPlan}
+                <ExerciseCard ex={b} num={exNum} dayCtx={dayCtx} deEsta={deEsta}
                   history={history} sessionKey={sessionKey}
                   onSetDone={onSetDone}
                   target={buscarTarget(targets, b.name)}
@@ -1768,6 +1903,7 @@ function App(){
               </React.Fragment>);
             })}
 
+            {effectiveDay.type === 'strength' && !blocks.some(esInicio) && botonInicio()}   {/* PARCHE_44_PLANES */}
             {(quitados[extrasKey] || []).length > 0 && (   /* PARCHE_40_EDITAR */
               <button className="restore-btn" onClick={restaurarQuitados}>↩ Restaurar ejercicios quitados ({(quitados[extrasKey] || []).length})</button>
             )}
